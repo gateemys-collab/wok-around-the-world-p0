@@ -5,6 +5,7 @@ import {
   DishComposer,
   type ContainerType,
   type DishId,
+  type RecipeDef,
   type ToppingType,
 } from '../scene/dishes';
 
@@ -22,7 +23,7 @@ export class DishTurntableViewer {
   private lastX = 0;
   private lastY = 0;
 
-  public currentDishId: DishId = 'kung_pao';
+  public currentRecipe: RecipeDef = DISH_CATALOG[0];
   public currentContainer: ContainerType = 'plate';
   public currentTopping: ToppingType = 'none';
 
@@ -39,7 +40,7 @@ export class DishTurntableViewer {
     this.scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.6;
+    this.scene.environmentIntensity = 0.68;
 
     this.camera = new THREE.PerspectiveCamera(28, 16 / 9, 0.05, 10);
     this.camera.position.set(0, 0.25, 0.44);
@@ -54,14 +55,14 @@ export class DishTurntableViewer {
     fill.position.set(-1.5, 1.0, 0.8);
     this.scene.add(fill);
 
-    const rim = new THREE.DirectionalLight(0xffd8a4, 1.1);
+    const rim = new THREE.DirectionalLight(0xffd8a4, 1.15);
     rim.position.set(0, 1.2, -1.6);
     this.scene.add(rim);
 
     // Subtle walnut coaster plinth under the dish
     const coaster = new THREE.Mesh(
       new THREE.CylinderGeometry(0.145, 0.15, 0.012, 32),
-      new THREE.MeshStandardMaterial({ color: 0x62432d, roughness: 0.52 })
+      new THREE.MeshStandardMaterial({ color: 0x5c3e29, roughness: 0.48 })
     );
     coaster.position.y = -0.006;
     this.scene.add(coaster);
@@ -70,7 +71,7 @@ export class DishTurntableViewer {
     this.scene.add(this.turntable);
 
     this.bindInput();
-    this.selectPreset('kung_pao');
+    this.setRecipe(DISH_CATALOG[0]);
   }
 
   private bindInput() {
@@ -99,12 +100,16 @@ export class DishTurntableViewer {
     this.canvas.addEventListener('pointercancel', onUp);
   }
 
+  public setRecipe(recipe: RecipeDef) {
+    this.currentRecipe = recipe;
+    this.currentContainer = recipe.container;
+    this.currentTopping = 'none';
+    this.rebuildDish();
+  }
+
   public selectPreset(id: DishId) {
     const spec = DISH_CATALOG.find((d) => d.id === id) ?? DISH_CATALOG[0];
-    this.currentDishId = spec.id;
-    this.currentContainer = spec.defaultContainer;
-    this.currentTopping = spec.defaultTopping;
-    this.rebuildDish();
+    this.setRecipe(spec);
   }
 
   public setContainer(c: ContainerType) {
@@ -121,10 +126,11 @@ export class DishTurntableViewer {
     while (this.turntable.children.length > 0) {
       this.turntable.remove(this.turntable.children[0]);
     }
-    const dish = this.composer.compose(this.currentDishId, {
-      container: this.currentContainer,
-      topping: this.currentTopping,
-    });
+    const dish = this.composer.composeRecipe(
+      this.currentRecipe,
+      this.currentContainer,
+      this.currentTopping === 'none' ? undefined : this.currentTopping
+    );
     this.turntable.add(dish);
   }
 

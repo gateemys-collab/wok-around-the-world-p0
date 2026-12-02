@@ -3,37 +3,37 @@
   "failedRequests": [],
   "metricsDayHigh": {
     "fps": 0.1,
-    "drawCalls": 675,
-    "triangles": 156502,
-    "geometries": 589,
-    "textures": 155,
+    "drawCalls": 674,
+    "triangles": 165188,
+    "geometries": 565,
+    "textures": 179,
     "width": 1440,
     "height": 840,
     "pixelRatio": 1,
     "highQuality": true,
-    "avgFrameMs": 8437
+    "avgFrameMs": 8553.2
   },
   "metricsUpgraded": {
     "fps": 60,
-    "drawCalls": 724,
-    "triangles": 158170,
-    "geometries": 640,
-    "textures": 163,
+    "drawCalls": 745,
+    "triangles": 172438,
+    "geometries": 642,
+    "textures": 190,
     "width": 1440,
     "height": 840,
     "pixelRatio": 1,
     "highQuality": true
   },
   "metricsMobileLow": {
-    "fps": 0.1,
-    "drawCalls": 675,
-    "triangles": 156502,
-    "geometries": 589,
-    "textures": 155,
+    "fps": 0.2,
+    "drawCalls": 674,
+    "triangles": 165188,
+    "geometries": 565,
+    "textures": 179,
     "width": 844,
     "height": 390,
     "pixelRatio": 1.15,
     "highQuality": false,
-    "avgFrameMs": 7014.1
+    "avgFrameMs": 6510.9
   }
 }

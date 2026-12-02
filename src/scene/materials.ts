@@ -196,21 +196,21 @@ function createSignTexture(style: 'crimson' | 'walnut' | 'modern'): THREE.Canvas
   });
 }
 
-function createChalkboardTexture(funny = false): THREE.CanvasTexture {
+function createChalkboardTexture(fusion = false): THREE.CanvasTexture {
   return makeCanvasTexture(384, 512, (ctx, w, h) => {
     ctx.fillStyle = '#28302c';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = funny ? '#e5aa52' : '#d8cbb0';
+    ctx.strokeStyle = fusion ? '#e5aa52' : '#d8cbb0';
     ctx.lineWidth = 4;
     ctx.strokeRect(18, 18, w - 36, h - 36);
 
     ctx.fillStyle = '#ebd9b4';
     ctx.font = 'bold 32px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText(funny ? '老板瞎翻译菜单' : '今日主厨推荐', w / 2, 72);
+    ctx.fillText(fusion ? '本周特供融合' : '今日主厨推荐', w / 2, 72);
     ctx.font = '600 18px Georgia, serif';
-    ctx.fillStyle = funny ? '#f0b85a' : '#c5b89c';
-    ctx.fillText(funny ? 'LOST IN TRANSLATION' : "CHEF'S SPECIALS", w / 2, 104);
+    ctx.fillStyle = fusion ? '#f0b85a' : '#c5b89c';
+    ctx.fillText(fusion ? 'NYC FUSION SPECIALS' : "CHEF'S SPECIALS", w / 2, 104);
 
     ctx.strokeStyle = 'rgba(235,217,180,0.4)';
     ctx.lineWidth = 2;
@@ -219,19 +219,19 @@ function createChalkboardTexture(funny = false): THREE.CanvasTexture {
     ctx.lineTo(w - 52, 124);
     ctx.stroke();
 
-    const items = funny
+    const items = fusion
       ? [
-          ['夫妻肺片', 'Husband & Wife Lung Slices', '$15'],
-          ['蚂蚁上树', 'Ants Climbing a Tree', '$13'],
-          ['菠萝麻婆豆腐', 'Pineapple Mapo Chaos', '$15'],
-          ['芝士炸饺子', 'Illegal Cheese Jiaozi', '$13'],
-          ['巧克力小笼包', 'Betrayal Soup Bao', '$14'],
+          ['芝士脆饺', 'Crispy Cheddar Jiaozi', '$17'],
+          ['菠萝麻婆', 'Pineapple Mapo Tofu', '$18'],
+          ['黑巧小笼包', 'Dark Choco Soup Bao', '$19'],
+          ['冰火炸馒头', 'Ice Cream Fried Bun', '$18'],
+          ['培根枫糖饭', 'Maple Bacon Fried Rice', '$18'],
         ]
       : [
           ['宫保鸡丁', 'Kung Pao Chicken', '$16'],
           ['麻婆豆腐', 'Mapo Tofu', '$14'],
-          ['手包水饺', 'Pork Dumplings', '$12'],
-          ['芝士炸饺子', 'Cheese Fried Jiaozi', '$13'],
+          ['鲜肉水饺', 'Handmade Dumplings', '$13'],
+          ['芝士脆饺', 'Crispy Cheddar Jiaozi', '$17'],
           ['蛋炒饭', 'Wok Egg Fried Rice', '$12'],
         ];
     let y = 172;
@@ -244,7 +244,7 @@ function createChalkboardTexture(funny = false): THREE.CanvasTexture {
       ctx.fillStyle = '#e4b35d';
       ctx.fillText(price, w - 34, y);
       ctx.textAlign = 'left';
-      ctx.fillStyle = funny ? '#e9c892' : '#a8b0a8';
+      ctx.fillStyle = fusion ? '#e9c892' : '#a8b0a8';
       ctx.font = '400 15px sans-serif';
       ctx.fillText(en, 34, y + 22);
       y += 62;

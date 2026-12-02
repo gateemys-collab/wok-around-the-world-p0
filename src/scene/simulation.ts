@@ -5,20 +5,83 @@ import type { DioramaController } from './diorama';
 import {
   DISH_CATALOG,
   DishComposer,
+  STARTER_RECIPES,
   type ContainerType,
   type DishId,
+  type RecipeDef,
   type ToppingType,
 } from './dishes';
 import { createExpressionBank, type ExpressionBank, type ExpressionId } from './expressions';
+import { sfx } from '../audio/sfx';
+
+export type StationAction =
+  | { kind: 'take_order'; tableIndex: number }
+  | { kind: 'wok_interact'; wokIndex: number }
+  | { kind: 'serve_pass'; passId: string }
+  | { kind: 'checkout'; tableIndex: number }
+  | { kind: 'takeout_accept' }
+  | { kind: 'takeout_serve'; passId: string };
 
 export interface SpatialBubbleData {
   id: string;
   worldPos: THREE.Vector3;
   text: string;
+  subtext?: string;
   icon: string;
-  spinning?: boolean;
-  mood?: 'normal' | 'shock' | 'yum' | 'spicy';
   visible: boolean;
+  mood?: 'normal' | 'shock' | 'yum' | 'spicy' | 'action' | 'urgent' | 'gold' | 'serve';
+  action?: StationAction;
+  /** Optional 0..1 progress bar (patience or wok heat) */
+  progress?: number;
+  /** Optional wok sweet-spot highlight range [start, end] in 0..1 */
+  sweetSpot?: [number, number];
+  /** True when bar is in golden sweet spot */
+  inSweetSpot?: boolean;
+}
+
+export interface FloatingPopup {
+  id: string;
+  worldPos: THREE.Vector3;
+  text: string;
+  color: 'gold' | 'green' | 'red';
+  age: number;
+}
+
+export interface DaySummary {
+  day: number;
+  served: number;
+  wokHei: number;
+  missed: number;
+  grossRevenue: number;
+  tips: number;
+  rent: number;
+  netProfit: number;
+  cashAfter: number;
+  tradRep: number;
+  localRep: number;
+}
+
+export interface GameHudState {
+  mode: 'service' | 'showcase';
+  day: number;
+  dayProgress: number; // 0..1
+  clockText: string;
+  cash: number;
+  tradRep: number;
+  localRep: number;
+  servedToday: number;
+  wokHeiToday: number;
+  queueCount: number;
+  passCount: number;
+  dayOver: boolean;
+  summary: DaySummary | null;
+}
+
+export interface UpgradeFlags {
+  kitchenUpgraded: boolean;
+  expandedTables: boolean;
+  bistroChairs: boolean;
+  takeoutUpgraded: boolean;
 }
 
 interface BoneEntry {
@@ -49,7 +112,6 @@ function getClayBumpTexture(): THREE.CanvasTexture {
   const ctx = c.getContext('2d')!;
   const img = ctx.createImageData(256, 256);
   const d = img.data;
-  // Deterministic subtle handcrafted polymer-clay & wool micro-grain
   let seed = 1337;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -124,22 +186,19 @@ function extractSkinnedRig(model: THREE.Object3D): SkinnedRig {
       const mesh = o as THREE.Mesh;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      // Avoid frustum culling flicker on animated SkinnedMeshes
       mesh.frustumCulled = false;
 
-      // Apply subtle stop-motion clay / textile micro-grain shading to character materials
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       mats.forEach((m) => {
         if (!m || m.name.startsWith('mat_face')) return;
         const sm = m as THREE.MeshStandardMaterial;
         if (sm.isMeshStandardMaterial && !sm.userData._clayEnhanced) {
           sm.userData._clayEnhanced = true;
-          const isShoeOrLeather = /shoe|sole|leather|boot|glasses|strap/i.test(sm.name);
+          const isShoeOrLeather = /shoe|sole|leather|boot|glasses|strap|handbag/i.test(sm.name);
           const isSkin = /skin/i.test(sm.name);
           sm.bumpMap = clayBump;
           sm.bumpScale = isSkin ? 0.0022 : isShoeOrLeather ? 0.0028 : 0.0042;
           sm.envMapIntensity = isShoeOrLeather ? 0.95 : 0.65;
-          // Soften overly stark white chef coat/shirt so clay folds stay rich under daylight
           if (sm.color.r > 0.92 && sm.color.g > 0.92 && sm.color.b > 0.92) {
             sm.color.setRGB(0.92, 0.89, 0.84);
           }
@@ -149,7 +208,6 @@ function extractSkinnedRig(model: THREE.Object3D): SkinnedRig {
     }
   });
 
-  // Soft radial floor contact AO shadow beneath character feet so shoes feel firmly planted!
   const contactShadow = new THREE.Mesh(_contactShadowGeo, getContactShadowMaterial());
   contactShadow.rotation.x = -Math.PI / 2;
   contactShadow.position.set(0, 0.006, 0.02);
@@ -181,14 +239,13 @@ function setBoneDelta(
   }
 }
 
-type PoseMode = 'idle' | 'walk' | 'sit_eat' | 'sit_shock' | 'sit_yum' | 'cook' | 'carry_walk' | 'wait';
+type PoseMode = 'idle' | 'walk' | 'sit_wait' | 'sit_eat' | 'sit_shock' | 'sit_yum' | 'cook' | 'carry_walk' | 'wait';
 
 function applySkinnedPose(rig: SkinnedRig, mode: PoseMode, phase: number, dt: number) {
   const lerp = Math.min(1, dt * 11);
   const B = rig.bones;
 
-  // Keep floor contact shadow smoothly anchored under shoes whether standing or seated!
-  const isSeated = mode === 'sit_eat' || mode === 'sit_shock' || mode === 'sit_yum';
+  const isSeated = mode === 'sit_eat' || mode === 'sit_shock' || mode === 'sit_yum' || mode === 'sit_wait';
   rig.contactShadow.position.z = THREE.MathUtils.lerp(rig.contactShadow.position.z, isSeated ? 0.24 : 0.02, lerp);
   rig.contactShadow.scale.x = THREE.MathUtils.lerp(rig.contactShadow.scale.x, isSeated ? 0.44 : 0.56, lerp);
   rig.contactShadow.scale.y = THREE.MathUtils.lerp(rig.contactShadow.scale.y, isSeated ? 0.34 : 0.44, lerp);
@@ -201,9 +258,8 @@ function applySkinnedPose(rig: SkinnedRig, mode: PoseMode, phase: number, dt: nu
   let thLX = 0, thRX = 0, shLX = 0, shRX = 0;
 
   if (mode === 'walk' || mode === 'carry_walk') {
-    const s = Math.sin(phase * 7.2);
-    const c = Math.cos(phase * 7.2);
-    // Jaunty stop-motion walk bounce!
+    const s = Math.sin(phase * 7.6);
+    const c = Math.cos(phase * 7.6);
     hipsDrop = -Math.abs(c) * 0.032;
     spineY = -s * 0.10;
     spineZ = s * 0.05;
@@ -212,29 +268,35 @@ function applySkinnedPose(rig: SkinnedRig, mode: PoseMode, phase: number, dt: nu
     thRX = s * 0.56;
     shLX = Math.max(0, -c) * 0.62;
     shRX = Math.max(0, c) * 0.62;
-
     if (mode === 'walk') {
       uaLX = s * 0.48;
       uaRX = -s * 0.48;
       laLX = -0.22 - Math.max(0, -s) * 0.25;
       laRX = -0.22 - Math.max(0, s) * 0.25;
     } else {
-      // Holding serving tray carefully in front!
       uaLX = -0.62;
       uaRX = -0.62;
       laLX = -0.88;
       laRX = -0.88;
     }
-  } else if (mode === 'sit_eat' || mode === 'sit_shock' || mode === 'sit_yum') {
-    // Cozy seated posture matching 0.45m wooden chairs
+  } else if (isSeated) {
     hipsDrop = 0.20;
     thLX = -1.42;
     thRX = -1.42;
     shLX = 1.40;
     shRX = 1.40;
 
-    if (mode === 'sit_shock') {
-      // Startled comedic jolt backward with hands raised near cheeks!
+    if (mode === 'sit_wait') {
+      // Gently waving right hand to signal ready to order!
+      const wave = Math.sin(phase * 4.2);
+      spineX = 0.05;
+      headY = Math.sin(phase * 1.4) * 0.18;
+      uaLX = -0.30;
+      laLX = -0.50;
+      uaRX = -1.18 + wave * 0.14;
+      uaRZ = -0.22;
+      laRX = -0.55 + wave * 0.18;
+    } else if (mode === 'sit_shock') {
       const tremble = Math.sin(phase * 26.0) * 0.07;
       spineX = -0.15;
       headX = -0.10;
@@ -247,7 +309,6 @@ function applySkinnedPose(rig: SkinnedRig, mode: PoseMode, phase: number, dt: nu
       laLX = -1.18;
       laRX = -1.18;
     } else if (mode === 'sit_yum') {
-      // Delighted bouncy happy "真香" celebration!
       const bounce = Math.abs(Math.sin(phase * 6.5));
       hipsDrop = 0.20 - bounce * 0.035;
       spineX = 0.06;
@@ -270,22 +331,21 @@ function applySkinnedPose(rig: SkinnedRig, mode: PoseMode, phase: number, dt: nu
       laRX = -0.78 - Math.max(0, eatWave) * 0.35;
     }
   } else if (mode === 'cook') {
-    // Jolly Chef Zhang lively wok tossing!
-    const stir = Math.sin(phase * 6.2);
-    const toss = Math.sin(phase * 3.1);
+    const stir = Math.sin(phase * 7.2);
+    const toss = Math.sin(phase * 3.6);
     hipsDrop = 0.02 - Math.abs(toss) * 0.025;
     spineX = 0.14;
-    spineY = stir * 0.14;
+    spineY = stir * 0.15;
     headX = 0.16;
     headZ = stir * 0.06;
-    uaLX = -0.78 + toss * 0.20;
-    laLX = -0.68 + toss * 0.22;
-    uaRX = -0.84 - stir * 0.28;
-    laRX = -0.72 + stir * 0.34;
+    uaLX = -0.78 + toss * 0.22;
+    laLX = -0.68 + toss * 0.24;
+    uaRX = -0.84 - stir * 0.30;
+    laRX = -0.72 + stir * 0.36;
   } else if (mode === 'wait') {
     const breath = Math.sin(phase * 2.2);
     hipsDrop = -breath * 0.010;
-    headY = Math.sin(phase * 1.1) * 0.24;
+    headY = Math.sin(phase * 1.1) * 0.22;
     uaLX = -0.06;
     uaRX = -0.06;
     laLX = -0.18;
@@ -347,16 +407,46 @@ function moveAlongPath(
 
 const V = (x: number, z: number) => new THREE.Vector3(x, 0, z);
 
+interface KitchenOrder {
+  id: string;
+  targetType: 'table' | 'takeout';
+  tableIndex: number;
+  recipe: RecipeDef;
+}
+
+interface WokSlot {
+  index: number;
+  worldPos: THREE.Vector3;
+  order: KitchenOrder | null;
+  progress: number; // 0..1.25 (>1.0 burning!)
+}
+
+interface PassDish {
+  id: string;
+  order: KitchenOrder;
+  wokHei: boolean;
+  burnt: boolean;
+}
+
+interface CheckoutItem {
+  tableIndex: number;
+  amount: number;
+  tip: number;
+  wokHei: boolean;
+}
+
 interface CustomerAgent {
   id: string;
   charId: CharacterId;
+  prefersFusion: boolean;
   rig: SkinnedRig;
   tableIndex: number;
   seatIndex: number;
-  dishId: DishId;
-  dishLabel: string;
-  state: 'entering' | 'seated' | 'paying' | 'leaving' | 'outside';
+  recipe: RecipeDef;
+  state: 'outside' | 'entering' | 'ready_order' | 'waiting_food' | 'eating' | 'leaving';
   timer: number;
+  patience: number;
+  maxPatience: number;
   phase: number;
   waypoints: THREE.Vector3[];
   wpIdx: { value: number };
@@ -367,7 +457,11 @@ interface CustomerAgent {
   reactQuote: string;
   reactNextMode: 'yum' | 'spicy';
   reactNextQuote: string;
+  servedWokHei: boolean;
+  servedBurnt: boolean;
 }
+
+let _orderSeq = 1;
 
 export class RestaurantSimulation {
   public group = new THREE.Group();
@@ -375,31 +469,63 @@ export class RestaurantSimulation {
   private dishComposer: DishComposer;
   private exprBank: ExpressionBank;
 
+  public mode: 'service' | 'showcase' = 'service';
+  public activeMenu: RecipeDef[] = [...STARTER_RECIPES];
+  public upgrades: UpgradeFlags = {
+    kitchenUpgraded: false,
+    expandedTables: false,
+    bistroChairs: false,
+    takeoutUpgraded: false,
+  };
+
+  // Economy & Day Cycle
+  public day = 1;
+  public dayTime = 0;
+  public readonly dayDuration = 90; // crisp 90s busy shift!
+  public cash = 35;
+  public tradRep = 62;
+  public localRep = 58;
+  public dayOver = false;
+  public lastSummary: DaySummary | null = null;
+  private dayServed = 0;
+  private dayWokHei = 0;
+  private dayMissed = 0;
+  private dayGross = 0;
+  private dayTips = 0;
+
+  // Interactive Kitchen & Service Queues
+  private kitchenQueue: KitchenOrder[] = [];
+  private woks: WokSlot[] = [
+    { index: 0, worldPos: new THREE.Vector3(-1.35, 2.02, -3.15), order: null, progress: 0 },
+    { index: 1, worldPos: new THREE.Vector3(-0.52, 2.02, -3.15), order: null, progress: 0 },
+  ];
+  private passDishes: PassDish[] = [];
+  private checkouts: Map<number, CheckoutItem> = new Map();
+  private popups: FloatingPopup[] = [];
+  private wokBurstTimer = 0;
+
+  // Staff Rigs
   private chefRig: SkinnedRig;
-  private chefState: 'wok' | 'to_steamer' | 'steamer' | 'to_pass' | 'plate' | 'to_wok' = 'wok';
-  private chefTimer = 7.0;
   private chefPhase = 0;
   private chefRot = { value: Math.PI };
-  private chefWpIdx = { value: 0 };
-  private chefPath: THREE.Vector3[] = [];
-  private currentCookDishIndex = 0;
   private chefMischiefTimer = 0;
 
   private waiterRig: SkinnedRig;
   private waiterTray: THREE.Group;
   private waiterDishSlot: THREE.Group;
-  private waiterState: 'at_pass' | 'to_table' | 'serving' | 'to_pass' = 'at_pass';
-  private waiterTimer = 2.6;
+  private waiterState: 'idle' | 'delivering' | 'returning' = 'idle';
+  private waiterDelivery: PassDish | null = null;
   private waiterPhase = 0;
-  private waiterRot = { value: Math.PI };
+  private waiterRot = { value: -Math.PI * 0.5 };
   private waiterWpIdx = { value: 0 };
   private waiterPath: THREE.Vector3[] = [];
-  private waiterTargetTable = 0;
 
   private courierRig: SkinnedRig;
   private courierBag: THREE.Group;
-  private courierState: 'outside' | 'entering' | 'waiting' | 'leaving' = 'entering';
-  private courierTimer = 0;
+  private courierState: 'outside' | 'entering' | 'needs_accept' | 'waiting_food' | 'leaving' = 'outside';
+  private courierOrder: RecipeDef | null = null;
+  private courierTimer = 9.0;
+  private courierPatience = 28;
   private courierPhase = 0;
   private courierRot = { value: 0 };
   private courierWpIdx = { value: 0 };
@@ -408,13 +534,6 @@ export class RestaurantSimulation {
   private customers: CustomerAgent[] = [];
   private doorAngle = 0;
   private doorPos = new THREE.Vector3(-5.18, 0, 2.65);
-
-  private cookCycleDishes: Array<{ id: DishId; label: string }> = [
-    { id: 'kung_pao', label: '宫保鸡丁 翻炒中' },
-    { id: 'cheese_fried_dumplings', label: '芝士炸饺子 淋芝士中' },
-    { id: 'pineapple_mapo_tofu', label: '菠萝麻婆豆腐 整活中' },
-    { id: 'choco_xiaolongbao', label: '巧克力小笼包 出笼中' },
-  ];
 
   constructor(
     assets: AssetBank,
@@ -426,15 +545,15 @@ export class RestaurantSimulation {
     this.dishComposer = dishComposer;
     this.exprBank = createExpressionBank();
 
-    // 1. Plump Mischievous Master Chef Zhang
+    // 1. Master Chef Zhang
     const chefModel = SkeletonUtils.clone(assets.chars.chef);
     chefModel.position.set(-1.35, 0, -2.68);
     chefModel.rotation.y = Math.PI;
     this.group.add(chefModel);
     this.chefRig = extractSkinnedRig(chefModel);
-    this.exprBank.applyToCharacter(chefModel, 'mischief');
+    this.exprBank.applyToCharacter(chefModel, 'happy');
 
-    // 2. Lanky Earnest Waiter + Walnut Serving Tray
+    // 2. Waiter Ming + Walnut Serving Tray
     const waiterModel = SkeletonUtils.clone(assets.chars.waiter);
     waiterModel.position.set(1.55, 0, -0.82);
     waiterModel.rotation.y = -Math.PI * 0.5;
@@ -452,13 +571,13 @@ export class RestaurantSimulation {
     this.waiterDishSlot = new THREE.Group();
     this.waiterDishSlot.position.y = 0.012;
     this.waiterTray.add(this.waiterDishSlot);
-    this.waiterTray.position.set(0, 0.92, 0.36);
+    this.waiterTray.position.set(0, 0.94, 0.36);
     this.waiterTray.visible = false;
     waiterModel.add(this.waiterTray);
 
-    // 3. Energetic NYC Delivery Courier
+    // 3. NYC Delivery Rider Marcus
     const courierModel = SkeletonUtils.clone(assets.chars.courier);
-    courierModel.position.set(-6.15, -0.04, -0.8);
+    courierModel.position.set(-6.15, -0.04, -2.8);
     this.group.add(courierModel);
     this.courierRig = extractSkinnedRig(courierModel);
     this.exprBank.applyToCharacter(courierModel, 'happy');
@@ -473,170 +592,452 @@ export class RestaurantSimulation {
     this.courierBag.position.set(-0.26, 0.64, 0.12);
     this.courierBag.visible = false;
     courierModel.add(this.courierBag);
-    this.courierPath = [
-      V(-6.15, 2.65),
-      V(-4.45, 2.65),
-      V(-2.65, 3.02),
-      V(2.35, 3.02),
-      V(2.42, 2.38),
+
+    // 4. Five Diverse Neighborhood Customers (pool mapped to active tables!)
+    const pool: Array<{ id: string; charId: CharacterId; prefersFusion: boolean; tableIndex: number; seatIndex: number }> = [
+      { id: 'cust_a', charId: 'customer_a', prefersFusion: true, tableIndex: 0, seatIndex: 0 },
+      { id: 'cust_b', charId: 'customer_b', prefersFusion: false, tableIndex: 2, seatIndex: 0 },
+      { id: 'cust_c', charId: 'customer_c', prefersFusion: true, tableIndex: 3, seatIndex: 1 },
+      { id: 'cust_d', charId: 'customer_d', prefersFusion: false, tableIndex: 4, seatIndex: 0 },
+      { id: 'cust_e', charId: 'customer_a', prefersFusion: true, tableIndex: 1, seatIndex: 0 },
     ];
 
-    // 4. Four Distinct Stop-Motion Neighborhood Customers
-    const custSpecs: Array<{
-      id: string;
-      charId: CharacterId;
-      tableIndex: number;
-      seatIndex: number;
-      dishId: DishId;
-      dishLabel: string;
-      initExpr: ExpressionId;
-      startSeated: boolean;
-      eatTime: number;
-    }> = [
-      {
-        id: 'cust_a',
-        charId: 'customer_a',
-        tableIndex: 0,
-        seatIndex: 0,
-        dishId: 'cheese_fried_dumplings',
-        dishLabel: '芝士炸饺子 真香！',
-        initExpr: 'yum',
-        startSeated: true,
-        eatTime: 22,
-      },
-      {
-        id: 'cust_b',
-        charId: 'customer_b',
-        tableIndex: 2,
-        seatIndex: 0,
-        dishId: 'kung_pao',
-        dishLabel: '宫保鸡丁 续命午饭',
-        initExpr: 'happy',
-        startSeated: true,
-        eatTime: 28,
-      },
-      {
-        id: 'cust_c',
-        charId: 'customer_c',
-        tableIndex: 3,
-        seatIndex: 1,
-        dishId: 'pineapple_mapo_tofu',
-        dishLabel: '菠萝麻婆豆腐？！居然有点香…',
-        initExpr: 'shock',
-        startSeated: true,
-        eatTime: 34,
-      },
-      {
-        id: 'cust_d',
-        charId: 'customer_d',
-        tableIndex: 4,
-        seatIndex: 0,
-        dishId: 'egg_fried_rice',
-        dishLabel: '老板，整点新鲜玩意！',
-        initExpr: 'happy',
-        startSeated: false,
-        eatTime: 26,
-      },
-    ];
-
-    custSpecs.forEach((sp, i) => {
+    pool.forEach((sp, i) => {
       const m = SkeletonUtils.clone(assets.chars[sp.charId]);
       this.group.add(m);
       const rig = extractSkinnedRig(m);
-      this.exprBank.applyToCharacter(m, sp.initExpr);
-      const slot = this.diorama.tableSlots[sp.tableIndex];
-      const seat = slot.seats[sp.seatIndex];
-
-      const agent: CustomerAgent = {
+      this.exprBank.applyToCharacter(m, 'happy');
+      this.customers.push({
         id: sp.id,
         charId: sp.charId,
+        prefersFusion: sp.prefersFusion,
         rig,
         tableIndex: sp.tableIndex,
         seatIndex: sp.seatIndex,
-        dishId: sp.dishId,
-        dishLabel: sp.dishLabel,
-        state: sp.startSeated ? 'seated' : 'entering',
-        timer: sp.eatTime,
-        phase: i * 1.7,
+        recipe: STARTER_RECIPES[i % STARTER_RECIPES.length],
+        state: 'outside',
+        timer: 2 + i * 3,
+        patience: 30,
+        maxPatience: 30,
+        phase: i * 1.4,
         waypoints: [],
         wpIdx: { value: 0 },
-        rotY: { value: seat.chairRotY },
-        expr: sp.initExpr,
+        rotY: { value: 0 },
+        expr: 'happy',
         reactMode: 'none',
         reactTimer: 0,
         reactQuote: '',
         reactNextMode: 'yum',
         reactNextQuote: '',
-      };
+        servedWokHei: false,
+        servedBurnt: false,
+      });
+    });
 
-      if (sp.startSeated) {
-        m.position.set(seat.pos.x, 0, seat.pos.z);
-        m.rotation.y = seat.chairRotY;
-        applySkinnedPose(rig, 'sit_eat', agent.phase, 1.0);
-      } else {
-        m.position.set(-6.20, -0.04, 1.2);
-        agent.waypoints = this.buildEnterPath(sp.tableIndex, sp.seatIndex);
-      }
-      this.customers.push(agent);
+    this.setupDayStart(true);
+  }
+
+  /** Resets dining room cleanly into an immediately lively, interactive shift! */
+  public setupDayStart(isInitial = false) {
+    this.dayTime = 0;
+    this.dayOver = false;
+    this.lastSummary = null;
+    this.dayServed = 0;
+    this.dayWokHei = 0;
+    this.dayMissed = 0;
+    this.dayGross = 0;
+    this.dayTips = 0;
+
+    this.kitchenQueue = [];
+    this.woks.forEach((w) => {
+      w.order = null;
+      w.progress = 0;
+    });
+    this.passDishes = [];
+    this.checkouts.clear();
+    this.diorama.setPassDish(null);
+
+    for (let t = 0; t < this.diorama.tableSlots.length; t++) {
+      this.diorama.clearTableDish(t);
+    }
+
+    // Reset waiter & courier
+    this.waiterState = 'idle';
+    this.waiterDelivery = null;
+    this.waiterTray.visible = false;
+    this.waiterRig.root.position.set(1.55, 0, -0.82);
+
+    this.courierState = 'outside';
+    this.courierOrder = null;
+    this.courierTimer = 11.0;
+    this.courierBag.visible = false;
+    this.courierRig.root.position.set(-6.15, -0.04, -3.2);
+
+    // Seed lively initial guests so player has immediate actions & rich diorama on frame 1!
+    const [cA, cB, cC, cD, cE] = this.customers;
+    const seatGuest = (
+      c: CustomerAgent,
+      tIdx: number,
+      sIdx: number,
+      state: CustomerAgent['state'],
+      recipe: RecipeDef,
+      timer: number
+    ) => {
+      c.tableIndex = tIdx;
+      c.seatIndex = sIdx;
+      c.recipe = recipe;
+      c.state = state;
+      c.timer = timer;
+      c.patience = 36;
+      c.maxPatience = 36;
+      c.reactMode = 'none';
+      c.reactTimer = 0;
+      c.servedWokHei = false;
+      c.servedBurnt = false;
+      const seat = this.diorama.tableSlots[tIdx].seats[sIdx];
+      c.rig.root.position.set(seat.pos.x, 0, seat.pos.z);
+      c.rig.root.rotation.y = seat.chairRotY;
+      c.rotY.value = seat.chairRotY;
+      this.setCustomerExpr(c, 'happy');
+      applySkinnedPose(c.rig, state === 'ready_order' ? 'sit_wait' : 'sit_eat', c.phase, 1.0);
+    };
+
+    const rCheese = this.activeMenu.find((r) => r.id === 'cheese_fried_dumplings') ?? this.activeMenu[0];
+    const rKungPao = this.activeMenu.find((r) => r.id === 'kung_pao') ?? this.activeMenu[0];
+    const rMapo = this.activeMenu.find((r) => r.id === 'pineapple_mapo_tofu') ?? this.activeMenu[1] ?? this.activeMenu[0];
+
+    // Table 0: Chloe eating Cheese Fried Dumplings (finishes soon -> ready to checkout!)
+    seatGuest(cA, 0, 0, 'eating', rCheese, isInitial ? 7.5 : 8.5);
+    this.diorama.placeDishOnTable(0, rCheese.id, { recipe: rCheese });
+
+    // Table 2: David waving hand — ready for player to CLICK & TAKE ORDER!
+    seatGuest(cB, 2, 0, 'ready_order', rKungPao, 0);
+
+    // Table 3: Mei already ordered — dish is actively cooking on Wok 0 so player can hit WOK HEI!
+    seatGuest(cC, 3, 1, 'waiting_food', rMapo, 0);
+    this.woks[0].order = {
+      id: `ord_${_orderSeq++}`,
+      targetType: 'table',
+      tableIndex: 3,
+      recipe: rMapo,
+    };
+    this.woks[0].progress = 0.32;
+
+    // Table 4: Auntie Lin walking in from the sidewalk!
+    cD.tableIndex = 4;
+    cD.seatIndex = 0;
+    cD.recipe = this.pickRecipeFor(cD);
+    cD.state = 'entering';
+    cD.rig.root.position.set(-6.15, -0.04, 1.5);
+    cD.waypoints = this.buildEnterPath(4, 0);
+    cD.wpIdx.value = 0;
+    this.setCustomerExpr(cD, 'happy');
+
+    // 5th customer waits outside for a few seconds before entering
+    cE.state = 'outside';
+    cE.timer = 6.5;
+    cE.rig.root.position.set(-6.20, -0.04, -3.5);
+  }
+
+  public startNextDay() {
+    this.day += 1;
+    this.setupDayStart(false);
+    sfx.unlockPop();
+  }
+
+  public addRecipeToMenu(recipe: RecipeDef): boolean {
+    const exists = this.activeMenu.some((r) => r.id === recipe.id);
+    if (!exists) {
+      this.activeMenu.unshift(recipe);
+      if (this.activeMenu.length > 8) this.activeMenu.pop();
+    }
+    sfx.unlockPop();
+    return !exists;
+  }
+
+  public getPopups(): FloatingPopup[] {
+    return this.popups;
+  }
+
+  public getWokBurstFactor(): number {
+    return Math.min(1, this.wokBurstTimer / 0.65);
+  }
+
+  private addPopup(pos: THREE.Vector3, text: string, color: FloatingPopup['color']) {
+    this.popups.push({
+      id: `pop_${Date.now()}_${Math.random()}`,
+      worldPos: pos.clone(),
+      text,
+      color,
+      age: 0,
     });
   }
 
-  /**
-   * Triggers a hilarious 3-beat stop-motion tasting reaction on seated dining customers!
-   */
+  private pickRecipeFor(c: CustomerAgent): RecipeDef {
+    const customOrFusion = this.activeMenu.filter((r) => r.isFusion);
+    const trads = this.activeMenu.filter((r) => !r.isFusion);
+    if (c.prefersFusion && customOrFusion.length > 0 && Math.random() < 0.72) {
+      return customOrFusion[Math.floor(Math.random() * customOrFusion.length)];
+    }
+    if (!c.prefersFusion && trads.length > 0 && Math.random() < 0.72) {
+      return trads[Math.floor(Math.random() * trads.length)];
+    }
+    return this.activeMenu[Math.floor(Math.random() * this.activeMenu.length)];
+  }
+
+  /** Executes a player click on any interactive station badge or 3D object! */
+  public handleAction(action: StationAction): boolean {
+    if (this.dayOver) return false;
+
+    if (action.kind === 'take_order') {
+      const c = this.customers.find((x) => x.tableIndex === action.tableIndex && x.state === 'ready_order');
+      if (!c) return false;
+      c.state = 'waiting_food';
+      c.patience = c.maxPatience;
+      const ord: KitchenOrder = {
+        id: `ord_${_orderSeq++}`,
+        targetType: 'table',
+        tableIndex: c.tableIndex,
+        recipe: c.recipe,
+      };
+      // Auto-drop into a free wok if one is open, or queue it!
+      const maxWoks = this.upgrades.kitchenUpgraded ? 2 : 1;
+      const freeWok = this.woks.slice(0, maxWoks).find((w) => !w.order);
+      if (freeWok) {
+        freeWok.order = ord;
+        freeWok.progress = 0.04;
+        sfx.wokStart();
+      } else {
+        this.kitchenQueue.push(ord);
+        sfx.orderDing();
+      }
+      this.addPopup(
+        new THREE.Vector3(c.rig.root.position.x, 1.75, c.rig.root.position.z),
+        `📝 ${c.recipe.name}`,
+        'gold'
+      );
+      return true;
+    }
+
+    if (action.kind === 'takeout_accept') {
+      if (this.courierState !== 'needs_accept' || !this.courierOrder) return false;
+      this.courierState = 'waiting_food';
+      this.courierPatience = this.upgrades.takeoutUpgraded ? 38 : 28;
+      const ord: KitchenOrder = {
+        id: `ord_${_orderSeq++}`,
+        targetType: 'takeout',
+        tableIndex: -1,
+        recipe: this.courierOrder,
+      };
+      const maxWoks = this.upgrades.kitchenUpgraded ? 2 : 1;
+      const freeWok = this.woks.slice(0, maxWoks).find((w) => !w.order);
+      if (freeWok) {
+        freeWok.order = ord;
+        freeWok.progress = 0.04;
+        sfx.wokStart();
+      } else {
+        this.kitchenQueue.push(ord);
+        sfx.orderDing();
+      }
+      return true;
+    }
+
+    if (action.kind === 'wok_interact') {
+      const wok = this.woks[action.wokIndex];
+      if (!wok) return false;
+      if (!wok.order) {
+        if (this.kitchenQueue.length > 0) {
+          wok.order = this.kitchenQueue.shift()!;
+          wok.progress = 0.04;
+          sfx.wokStart();
+          return true;
+        }
+        return false;
+      }
+      // Player clicks wok while cooking -> check Wok-Hei golden zone!
+      const [swStart, swEnd] = this.getSweetSpot();
+      if (wok.progress < 0.30) {
+        // Early stir boost! Gives tactile click speedup
+        wok.progress = Math.min(swStart + 0.05, wok.progress + 0.14);
+        sfx.wokStart();
+        return true;
+      }
+      const isGolden = wok.progress >= swStart && wok.progress <= swEnd;
+      const isBurnt = wok.progress > 1.02;
+      this.plateFromWok(wok, isGolden, isBurnt);
+      return true;
+    }
+
+    if (action.kind === 'serve_pass' || action.kind === 'takeout_serve') {
+      if (this.waiterState !== 'idle') return false;
+      const idx = this.passDishes.findIndex((p) => p.id === action.passId);
+      if (idx === -1) return false;
+      const item = this.passDishes.splice(idx, 1)[0];
+      this.syncPassMount();
+
+      if (item.order.targetType === 'takeout') {
+        // Hand directly to courier!
+        if (this.courierState === 'waiting_food') {
+          const basePay = item.order.recipe.price;
+          const bonus = (item.wokHei ? 5 : 0) + (this.upgrades.takeoutUpgraded ? Math.round(basePay * 0.3) : 0);
+          const total = basePay + bonus;
+          this.cash += total;
+          this.dayGross += basePay;
+          this.dayTips += bonus;
+          this.dayServed += 1;
+          if (item.wokHei) this.dayWokHei += 1;
+          this.localRep = Math.min(100, this.localRep + (item.wokHei ? 3 : 2));
+          sfx.coinCheckout();
+          this.addPopup(
+            new THREE.Vector3(this.courierRig.root.position.x, 1.85, this.courierRig.root.position.z),
+            `+$${total} 🛵`,
+            'green'
+          );
+          this.courierBag.visible = true;
+          this.courierPath = [V(2.35, 3.02), V(-2.65, 3.02), V(-4.45, 2.65), V(-6.15, 2.65), V(-6.15, -3.5)];
+          this.courierWpIdx.value = 0;
+          this.courierState = 'leaving';
+        }
+        return true;
+      }
+
+      // Send Waiter Ming carrying the real 3D dish on tray!
+      this.waiterDelivery = item;
+      while (this.waiterDishSlot.children.length > 0) {
+        this.waiterDishSlot.remove(this.waiterDishSlot.children[0]);
+      }
+      this.waiterDishSlot.add(this.dishComposer.composeRecipe(item.order.recipe));
+      this.waiterTray.visible = true;
+      this.waiterPath = this.buildWaiterToTablePath(item.order.tableIndex);
+      this.waiterWpIdx.value = 0;
+      this.waiterState = 'delivering';
+      sfx.orderDing();
+      return true;
+    }
+
+    if (action.kind === 'checkout') {
+      const ck = this.checkouts.get(action.tableIndex);
+      if (!ck) return false;
+      this.checkouts.delete(action.tableIndex);
+      this.diorama.clearTableDish(action.tableIndex);
+      const total = ck.amount + ck.tip;
+      this.cash += total;
+      this.dayGross += ck.amount;
+      this.dayTips += ck.tip;
+      this.dayServed += 1;
+      if (ck.wokHei) this.dayWokHei += 1;
+      sfx.coinCheckout();
+      const slot = this.diorama.tableSlots[action.tableIndex];
+      this.addPopup(
+        new THREE.Vector3(slot.center.x, 1.35, slot.center.z),
+        ck.wokHei ? `+$${total} 🔥` : `+$${total}`,
+        'green'
+      );
+      return true;
+    }
+
+    return false;
+  }
+
+  private getSweetSpot(): [number, number] {
+    return this.upgrades.kitchenUpgraded ? [0.54, 0.90] : [0.60, 0.86];
+  }
+
+  private plateFromWok(wok: WokSlot, wokHei: boolean, burnt: boolean) {
+    if (!wok.order) return;
+    const finished: PassDish = {
+      id: `pass_${_orderSeq++}`,
+      order: wok.order,
+      wokHei,
+      burnt,
+    };
+    this.passDishes.push(finished);
+    this.syncPassMount();
+
+    if (wokHei) {
+      this.wokBurstTimer = 0.65;
+      this.chefMischiefTimer = 2.4;
+      this.exprBank.applyToCharacter(this.chefRig.root, 'yum');
+      sfx.wokHeiPerfect();
+      this.addPopup(wok.worldPos.clone().add(new THREE.Vector3(0, 0.25, 0)), '🔥 锅气满星!', 'gold');
+    } else if (burnt) {
+      sfx.warnBuzz();
+      this.addPopup(wok.worldPos.clone().add(new THREE.Vector3(0, 0.25, 0)), '💨 稍微炒过头', 'red');
+    } else {
+      sfx.plateReady();
+      this.addPopup(wok.worldPos.clone().add(new THREE.Vector3(0, 0.25, 0)), '🍽️ 出锅!', 'gold');
+    }
+
+    // Pull next queued order into this wok automatically if waiting!
+    if (this.kitchenQueue.length > 0) {
+      wok.order = this.kitchenQueue.shift()!;
+      wok.progress = 0.04;
+    } else {
+      wok.order = null;
+      wok.progress = 0;
+    }
+  }
+
+  private syncPassMount() {
+    if (this.passDishes.length > 0) {
+      this.diorama.setPassDish(this.passDishes[0].order.recipe);
+    } else {
+      this.diorama.setPassDish(null);
+    }
+  }
+
+  /** Used by Recipe Lab "试吃体验" button and automated tests! */
   public triggerTastingReaction(
     dishId: DishId,
-    overrides?: { container?: ContainerType; topping?: ToppingType }
+    overrides?: { container?: ContainerType; topping?: ToppingType; recipe?: RecipeDef }
   ) {
-    const spec = DISH_CATALOG.find((d) => d.id === dishId) ?? DISH_CATALOG[0];
-    const topping = overrides?.topping ?? spec.defaultTopping;
+    const recipe =
+      overrides?.recipe ??
+      DISH_CATALOG.find((d) => d.id === dishId) ??
+      STARTER_RECIPES[0];
 
-    // Serve the exact modular 3D dish onto the two central tables!
-    this.diorama.placeDishOnTable(2, dishId, overrides);
-    this.diorama.placeDishOnTable(3, dishId, overrides);
+    this.diorama.placeDishOnTable(2, recipe.id, { ...overrides, recipe });
+    this.diorama.placeDishOnTable(3, recipe.id, { ...overrides, recipe });
 
-    const isSpicyOutcome = topping === 'chili' || dishId === 'mapo_tofu';
-    const isShockFirst = spec.shockLevel >= 3 || topping === 'pineapple' || topping === 'cheese';
-
-    // Chef flashes proud mischievous grin in kitchen!
-    this.chefMischiefTimer = 8.0;
+    this.chefMischiefTimer = 4.0;
     this.exprBank.applyToCharacter(this.chefRig.root, 'mischief');
 
     for (const c of this.customers) {
-      if (c.state === 'seated' && (c.tableIndex === 2 || c.tableIndex === 3 || c.tableIndex === 0)) {
-        c.dishId = dishId;
-        c.timer = Math.max(c.timer, 14);
-        const altShock =
-          c.charId === 'customer_a'
-            ? '等等！快拿手机拍下来！这菜太离谱了！'
-            : c.charId === 'customer_c'
-            ? '老板你是懂整活的……我先替大家尝一口！'
-            : spec.shockQuote;
-        const altYum =
-          c.charId === 'customer_a'
-            ? '天呐真香！这条探店视频必爆 100 万播放！'
-            : c.charId === 'customer_c'
-            ? '嘶哈——离谱但好吃，明天带室友来！'
-            : spec.yumQuote;
-        if (isShockFirst) {
-          c.reactMode = 'shock';
-          c.reactTimer = 2.6;
-          c.reactQuote = altShock;
-          c.reactNextMode = isSpicyOutcome ? 'spicy' : 'yum';
-          c.reactNextQuote = isSpicyOutcome ? '嘶哈——辣到冒烟！冰茶救命！' : altYum;
-          this.setCustomerExpr(c, 'shock');
-        } else if (isSpicyOutcome) {
-          c.reactMode = 'spicy';
-          c.reactTimer = 6.0;
-          c.reactQuote = '嘶哈——太麻太辣了！但我还想吃！';
-          this.setCustomerExpr(c, 'spicy');
-        } else {
-          c.reactMode = 'yum';
-          c.reactTimer = 6.0;
-          c.reactQuote = altYum;
-          this.setCustomerExpr(c, 'yum');
-        }
+      if (c.state !== 'outside' && c.state !== 'leaving' && (c.tableIndex === 2 || c.tableIndex === 3 || c.tableIndex === 0)) {
+        c.recipe = recipe;
+        this.applyEatingReaction(c, recipe, false, false);
       }
+    }
+  }
+
+  private applyEatingReaction(c: CustomerAgent, recipe: RecipeDef, wokHei: boolean, burnt: boolean) {
+    const isSpicy = recipe.base === 'mapo' || recipe.id === 'mapo_tofu';
+    if (burnt || recipe.isDarkCuisine) {
+      c.reactMode = 'shock';
+      c.reactTimer = 2.4;
+      c.reactQuote = burnt ? '有点糊味…' : recipe.shortShock;
+      c.reactNextMode = 'spicy';
+      c.reactNextQuote = burnt ? '下次轻点火' : recipe.shortYum;
+      this.setCustomerExpr(c, 'shock');
+      return;
+    }
+    if (recipe.isFusion) {
+      c.reactMode = 'shock';
+      c.reactTimer = 2.2;
+      c.reactQuote = recipe.shortShock;
+      c.reactNextMode = isSpicy ? 'spicy' : 'yum';
+      c.reactNextQuote = wokHei ? `🔥 ${recipe.shortYum}` : recipe.shortYum;
+      this.setCustomerExpr(c, 'shock');
+    } else if (isSpicy) {
+      c.reactMode = 'spicy';
+      c.reactTimer = 5.0;
+      c.reactQuote = wokHei ? '🔥 麻香过瘾!' : recipe.shortYum;
+      this.setCustomerExpr(c, 'spicy');
+    } else {
+      c.reactMode = 'yum';
+      c.reactTimer = 5.0;
+      c.reactQuote = wokHei ? '🔥 锅气绝了!' : recipe.shortYum;
+      this.setCustomerExpr(c, 'yum');
     }
   }
 
@@ -658,15 +1059,15 @@ export class RestaurantSimulation {
     return pts;
   }
 
-  private buildPayAndLeavePath(tableIndex: number): THREE.Vector3[] {
+  private buildExitPath(tableIndex: number): THREE.Vector3[] {
+    const pts: THREE.Vector3[] = [];
     if (tableIndex <= 3) {
-      return [V(-2.65, 1.12), V(-2.65, 2.95), V(2.15, 2.95), V(2.38, 0.55)];
+      pts.push(V(-2.65, 2.95));
+    } else {
+      pts.push(V(2.15, 2.95), V(-2.65, 2.95));
     }
-    return [V(2.15, 0.55), V(2.38, 0.55)];
-  }
-
-  private buildExitPath(): THREE.Vector3[] {
-    return [V(2.15, 2.95), V(-2.65, 2.95), V(-4.55, 2.65), V(-6.20, 2.65), V(-6.20, -2.5)];
+    pts.push(V(-4.55, 2.65), V(-6.20, 2.65), V(-6.20, -3.2));
+    return pts;
   }
 
   private buildWaiterToTablePath(tableIndex: number): THREE.Vector3[] {
@@ -674,6 +1075,7 @@ export class RestaurantSimulation {
     if (tableIndex === 1) return [V(2.15, -0.82), V(2.15, 1.15), V(-2.65, 1.15), V(-2.95, 1.18)];
     if (tableIndex === 2) return [V(2.15, -0.82), V(2.15, 1.12), V(-0.25, 1.12), V(-0.45, 0.18)];
     if (tableIndex === 3) return [V(2.15, -0.82), V(2.15, 2.95), V(-0.45, 2.95), V(-0.45, 2.08)];
+    if (tableIndex === 5) return [V(2.15, -0.82), V(2.15, 2.15), V(1.85, 2.15)];
     return [V(2.15, -0.82), V(2.15, 0.25), V(1.85, 0.25)];
   }
 
@@ -681,55 +1083,155 @@ export class RestaurantSimulation {
     return this.customers.filter((c) => c.state !== 'outside').length;
   }
 
+  public getHudState(): GameHudState {
+    const p = Math.min(1, this.dayTime / this.dayDuration);
+    const totalMins = Math.floor(11.5 * 60 + p * 10 * 60); // 11:30 -> 21:30
+    const hh = String(Math.floor(totalMins / 60)).padStart(2, '0');
+    const mm = String(Math.floor((totalMins % 60) / 5) * 5).padStart(2, '0');
+    return {
+      mode: this.mode,
+      day: this.day,
+      dayProgress: p,
+      clockText: `${hh}:${mm}`,
+      cash: this.cash,
+      tradRep: Math.round(this.tradRep),
+      localRep: Math.round(this.localRep),
+      servedToday: this.dayServed,
+      wokHeiToday: this.dayWokHei,
+      queueCount: this.kitchenQueue.length,
+      passCount: this.passDishes.length,
+      dayOver: this.dayOver,
+      summary: this.lastSummary,
+    };
+  }
+
   public getSpatialBubbles(): SpatialBubbleData[] {
     const list: SpatialBubbleData[] = [];
-    const curCook = this.cookCycleDishes[this.currentCookDishIndex % this.cookCycleDishes.length];
+    const maxWoks = this.upgrades.kitchenUpgraded ? 2 : 1;
+    const [swStart, swEnd] = this.getSweetSpot();
 
-    list.push({
-      id: 'kitchen_wok',
-      worldPos: new THREE.Vector3(-1.35, 1.98, -3.10),
-      text: this.chefMischiefTimer > 0 ? '嘿嘿，看老外怎么接招~' : curCook.label,
-      icon: this.chefMischiefTimer > 0 ? '😏' : '🔥',
-      spinning: this.chefState === 'wok' && this.chefMischiefTimer <= 0,
-      visible: true,
-    });
-
-    let shown = 0;
-    for (const c of this.customers) {
-      if (c.state === 'seated' && shown < 2) {
-        shown += 1;
-        const text = c.reactMode !== 'none' ? c.reactQuote : c.dishLabel;
-        const icon =
-          c.reactMode === 'shock'
-            ? '😱'
-            : c.reactMode === 'spicy'
-            ? '🥵'
-            : c.reactMode === 'yum'
-            ? '🤩'
-            : c.dishId.includes('cheese') || c.dishId.includes('pineapple')
-            ? '✨'
-            : '🥢';
+    // 1. Wok Stove Action Badges (Interactive Wok-Hei Timing!)
+    for (let i = 0; i < maxWoks; i++) {
+      const w = this.woks[i];
+      if (w.order) {
+        const inSweet = w.progress >= swStart && w.progress <= swEnd;
+        const burning = w.progress > 1.02;
         list.push({
-          id: c.id,
-          worldPos: new THREE.Vector3(c.rig.root.position.x, 1.62, c.rig.root.position.z),
-          text,
-          icon,
-          mood: c.reactMode === 'none' ? 'normal' : c.reactMode,
+          id: `wok_${i}`,
+          worldPos: w.worldPos.clone(),
+          icon: burning ? '💨' : inSweet ? '🔥' : w.order.recipe.icon,
+          text: burning ? '快糊! 点起锅' : inSweet ? '点我抢锅气!' : `${w.order.recipe.name}`,
+          mood: burning ? 'urgent' : inSweet ? 'gold' : 'action',
+          action: { kind: 'wok_interact', wokIndex: i },
+          progress: Math.min(1, w.progress),
+          sweetSpot: [swStart, swEnd],
+          inSweetSpot: inSweet,
+          visible: true,
+        });
+      } else if (this.kitchenQueue.length > 0) {
+        const nextOrd = this.kitchenQueue[0];
+        list.push({
+          id: `wok_${i}`,
+          worldPos: w.worldPos.clone(),
+          icon: '🔥',
+          text: `开炒 · ${nextOrd.recipe.name}`,
+          mood: 'action',
+          action: { kind: 'wok_interact', wokIndex: i },
           visible: true,
         });
       }
     }
 
-    if (this.courierState === 'waiting') {
+    // 2. Pass-Through Counter Ready Dish Badge
+    if (this.passDishes.length > 0 && this.waiterState === 'idle') {
+      const top = this.passDishes[0];
+      const isTakeout = top.order.targetType === 'takeout';
       list.push({
-        id: 'courier',
-        worldPos: new THREE.Vector3(
-          this.courierRig.root.position.x,
-          1.95,
-          this.courierRig.root.position.z
-        ),
-        text: '外卖取餐中',
-        icon: '🛍',
+        id: 'pass_serve',
+        worldPos: new THREE.Vector3(-0.75, 1.56, -1.25),
+        icon: isTakeout ? '🛵' : '🍽️',
+        text: isTakeout ? '交外卖' : `上菜 · ${top.order.tableIndex + 1}号桌`,
+        subtext: top.wokHei ? '🔥锅气' : undefined,
+        mood: 'serve',
+        action: isTakeout
+          ? { kind: 'takeout_serve', passId: top.id }
+          : { kind: 'serve_pass', passId: top.id },
+        visible: true,
+      });
+    }
+
+    // 3. Table Checkout Badges (Dirty dishes + gold coins!)
+    for (const [tIdx, ck] of this.checkouts.entries()) {
+      const slot = this.diorama.tableSlots[tIdx];
+      list.push({
+        id: `checkout_${tIdx}`,
+        worldPos: new THREE.Vector3(slot.center.x, 1.38, slot.center.z),
+        icon: '💰',
+        text: `收 $${ck.amount + ck.tip}`,
+        subtext: '清桌',
+        mood: 'gold',
+        action: { kind: 'checkout', tableIndex: tIdx },
+        visible: true,
+      });
+    }
+
+    // 4. Customer Order / Waiting / Reaction Badges (Ultra-short text!)
+    for (const c of this.customers) {
+      if (c.state === 'ready_order') {
+        const ratio = Math.max(0, c.patience / c.maxPatience);
+        list.push({
+          id: `ord_${c.id}`,
+          worldPos: new THREE.Vector3(c.rig.root.position.x, 1.72, c.rig.root.position.z),
+          icon: c.recipe.icon,
+          text: `接单 · ${c.recipe.name}`,
+          mood: ratio < 0.35 ? 'urgent' : 'action',
+          action: { kind: 'take_order', tableIndex: c.tableIndex },
+          progress: ratio,
+          visible: true,
+        });
+      } else if (c.state === 'waiting_food') {
+        const ratio = Math.max(0, c.patience / c.maxPatience);
+        list.push({
+          id: `wait_${c.id}`,
+          worldPos: new THREE.Vector3(c.rig.root.position.x, 1.66, c.rig.root.position.z),
+          icon: c.recipe.icon,
+          text: `等 ${c.recipe.name}`,
+          mood: ratio < 0.3 ? 'urgent' : 'normal',
+          progress: ratio,
+          visible: true,
+        });
+      } else if (c.state === 'eating' && c.reactMode !== 'none') {
+        list.push({
+          id: `react_${c.id}`,
+          worldPos: new THREE.Vector3(c.rig.root.position.x, 1.66, c.rig.root.position.z),
+          icon: c.reactMode === 'shock' ? '😮' : c.reactMode === 'spicy' ? '🌶️' : '✨',
+          text: c.reactQuote,
+          mood: c.reactMode,
+          visible: true,
+        });
+      }
+    }
+
+    // 5. Delivery Courier Badge
+    if (this.courierState === 'needs_accept' && this.courierOrder) {
+      list.push({
+        id: 'courier_accept',
+        worldPos: new THREE.Vector3(this.courierRig.root.position.x, 1.95, this.courierRig.root.position.z),
+        icon: '🛵',
+        text: `外卖 · ${this.courierOrder.name}`,
+        mood: 'action',
+        action: { kind: 'takeout_accept' },
+        progress: Math.max(0, this.courierPatience / 28),
+        visible: true,
+      });
+    } else if (this.courierState === 'waiting_food' && this.courierOrder) {
+      list.push({
+        id: 'courier_wait',
+        worldPos: new THREE.Vector3(this.courierRig.root.position.x, 1.92, this.courierRig.root.position.z),
+        icon: '🛵',
+        text: `等 ${this.courierOrder.name}`,
+        mood: 'normal',
+        progress: Math.max(0, this.courierPatience / 32),
         visible: true,
       });
     }
@@ -740,78 +1242,83 @@ export class RestaurantSimulation {
   public update(dt: number, active: boolean) {
     if (!active) return;
 
-    this.updateChef(dt);
+    // Update floating popups
+    for (let i = this.popups.length - 1; i >= 0; i--) {
+      this.popups[i].age += dt;
+      this.popups[i].worldPos.y += dt * 0.45;
+      if (this.popups[i].age > 1.35) this.popups.splice(i, 1);
+    }
+
+    if (this.wokBurstTimer > 0) this.wokBurstTimer = Math.max(0, this.wokBurstTimer - dt);
+
+    // Day clock progression in service mode
+    if (this.mode === 'service' && !this.dayOver) {
+      this.dayTime += dt;
+      if (this.dayTime >= this.dayDuration) {
+        this.finishDay();
+        return;
+      }
+    }
+
+    this.updateWoksAndChef(dt);
     this.updateWaiter(dt);
     this.updateCourier(dt);
     this.updateCustomers(dt);
     this.updateDoor(dt);
   }
 
-  private updateChef(dt: number) {
-    this.chefPhase += dt;
-    if (this.chefMischiefTimer > 0) this.chefMischiefTimer = Math.max(0, this.chefMischiefTimer - dt);
-    const pos = this.chefRig.root.position;
-    const wok = this.diorama.getActiveWok();
+  private finishDay() {
+    this.dayOver = true;
+    const rent = 35 + (this.day - 1) * 10;
+    this.cash = Math.max(0, this.cash - rent);
+    this.lastSummary = {
+      day: this.day,
+      served: this.dayServed,
+      wokHei: this.dayWokHei,
+      missed: this.dayMissed,
+      grossRevenue: this.dayGross,
+      tips: this.dayTips,
+      rent,
+      netProfit: this.dayGross + this.dayTips - rent,
+      cashAfter: this.cash,
+      tradRep: Math.round(this.tradRep),
+      localRep: Math.round(this.localRep),
+    };
+    sfx.coinCheckout();
+  }
 
-    if (this.chefState === 'wok') {
-      this.chefTimer -= dt;
-      this.chefRot.value = THREE.MathUtils.lerp(this.chefRot.value, Math.PI, Math.min(1, dt * 8));
-      this.chefRig.root.rotation.y = this.chefRot.value;
+  private updateWoksAndChef(dt: number) {
+    this.chefPhase += dt;
+    if (this.chefMischiefTimer > 0) {
+      this.chefMischiefTimer = Math.max(0, this.chefMischiefTimer - dt);
+      if (this.chefMischiefTimer === 0) this.exprBank.applyToCharacter(this.chefRig.root, 'happy');
+    }
+
+    const maxWoks = this.upgrades.kitchenUpgraded ? 2 : 1;
+    let cookingAny = false;
+    for (let i = 0; i < maxWoks; i++) {
+      const w = this.woks[i];
+      if (!w.order) continue;
+      cookingAny = true;
+      w.progress += dt / w.order.recipe.cookSec;
+
+      if (this.mode === 'showcase' && w.progress >= 0.76) {
+        this.plateFromWok(w, true, false);
+      } else if (w.progress >= 1.32) {
+        // Auto-salvage if player forgot it completely so queue never deadlocks
+        this.plateFromWok(w, false, true);
+      }
+    }
+
+    const wokMesh = this.diorama.getActiveWok();
+    this.chefRot.value = THREE.MathUtils.lerp(this.chefRot.value, Math.PI, Math.min(1, dt * 8));
+    this.chefRig.root.rotation.y = this.chefRot.value;
+    if (cookingAny) {
       applySkinnedPose(this.chefRig, 'cook', this.chefPhase, dt);
-      wok.rotation.x = Math.sin(this.chefPhase * 6.2) * 0.08;
-      if (this.chefTimer <= 0) {
-        wok.rotation.x = 0;
-        this.chefState = 'to_steamer';
-        this.chefPath = [V(0.95, -2.68)];
-        this.chefWpIdx.value = 0;
-      }
-    } else if (this.chefState === 'to_steamer') {
-      applySkinnedPose(this.chefRig, 'walk', this.chefPhase, dt);
-      if (moveAlongPath(pos, this.chefRot, this.chefPath, this.chefWpIdx, 1.25, dt)) {
-        this.chefState = 'steamer';
-        this.chefTimer = 2.6;
-      }
-      this.chefRig.root.rotation.y = this.chefRot.value;
-    } else if (this.chefState === 'steamer') {
-      this.chefTimer -= dt;
-      this.chefRot.value = THREE.MathUtils.lerp(this.chefRot.value, Math.PI, Math.min(1, dt * 8));
-      this.chefRig.root.rotation.y = this.chefRot.value;
-      applySkinnedPose(this.chefRig, 'idle', this.chefPhase, dt);
-      if (this.chefTimer <= 0) {
-        this.chefState = 'to_pass';
-        this.chefPath = [V(-0.75, -2.05)];
-        this.chefWpIdx.value = 0;
-      }
-    } else if (this.chefState === 'to_pass') {
-      applySkinnedPose(this.chefRig, 'walk', this.chefPhase, dt);
-      if (moveAlongPath(pos, this.chefRot, this.chefPath, this.chefWpIdx, 1.25, dt)) {
-        this.chefState = 'plate';
-        this.chefTimer = 2.2;
-        this.currentCookDishIndex = (this.currentCookDishIndex + 1) % this.cookCycleDishes.length;
-        const dishId = this.cookCycleDishes[this.currentCookDishIndex].id;
-        while (this.diorama.passDishMount.children.length > 0) {
-          this.diorama.passDishMount.remove(this.diorama.passDishMount.children[0]);
-        }
-        this.diorama.passDishMount.add(this.dishComposer.compose(dishId));
-      }
-      this.chefRig.root.rotation.y = this.chefRot.value;
-    } else if (this.chefState === 'plate') {
-      this.chefTimer -= dt;
-      this.chefRot.value = THREE.MathUtils.lerp(this.chefRot.value, 0, Math.min(1, dt * 8));
-      this.chefRig.root.rotation.y = this.chefRot.value;
-      applySkinnedPose(this.chefRig, 'idle', this.chefPhase, dt);
-      if (this.chefTimer <= 0) {
-        this.chefState = 'to_wok';
-        this.chefPath = [V(-1.35, -2.68)];
-        this.chefWpIdx.value = 0;
-      }
+      wokMesh.rotation.x = Math.sin(this.chefPhase * 7.2) * 0.085;
     } else {
-      applySkinnedPose(this.chefRig, 'walk', this.chefPhase, dt);
-      if (moveAlongPath(pos, this.chefRot, this.chefPath, this.chefWpIdx, 1.25, dt)) {
-        this.chefState = 'wok';
-        this.chefTimer = 7.5;
-      }
-      this.chefRig.root.rotation.y = this.chefRot.value;
+      applySkinnedPose(this.chefRig, 'idle', this.chefPhase, dt);
+      wokMesh.rotation.x = THREE.MathUtils.lerp(wokMesh.rotation.x, 0, Math.min(1, dt * 8));
     }
   }
 
@@ -819,56 +1326,52 @@ export class RestaurantSimulation {
     this.waiterPhase += dt;
     const pos = this.waiterRig.root.position;
 
-    if (this.waiterState === 'at_pass') {
-      this.waiterTimer -= dt;
+    if (this.mode === 'showcase' && this.waiterState === 'idle' && this.passDishes.length > 0) {
+      const p = this.passDishes[0];
+      this.handleAction(
+        p.order.targetType === 'takeout'
+          ? { kind: 'takeout_serve', passId: p.id }
+          : { kind: 'serve_pass', passId: p.id }
+      );
+    }
+
+    if (this.waiterState === 'idle') {
       applySkinnedPose(this.waiterRig, 'wait', this.waiterPhase, dt);
       this.waiterRig.root.rotation.y = THREE.MathUtils.lerp(
         this.waiterRig.root.rotation.y,
         -Math.PI * 0.5,
         Math.min(1, dt * 8)
       );
-      if (this.waiterTimer <= 0) {
-        const dishIds: DishId[] = [
-          'kung_pao',
-          'cheese_fried_dumplings',
-          'pineapple_mapo_tofu',
-          'choco_xiaolongbao',
-          'icecream_mantou',
-        ];
-        const nextDish = dishIds[this.waiterTargetTable % dishIds.length];
-        while (this.waiterDishSlot.children.length > 0) {
-          this.waiterDishSlot.remove(this.waiterDishSlot.children[0]);
-        }
-        this.waiterDishSlot.add(this.dishComposer.compose(nextDish));
-        this.waiterTray.visible = true;
-        this.waiterPath = this.buildWaiterToTablePath(this.waiterTargetTable);
-        this.waiterWpIdx.value = 0;
-        this.waiterState = 'to_table';
-      }
-    } else if (this.waiterState === 'to_table') {
+    } else if (this.waiterState === 'delivering') {
       applySkinnedPose(this.waiterRig, 'carry_walk', this.waiterPhase, dt);
-      if (moveAlongPath(pos, this.waiterRot, this.waiterPath, this.waiterWpIdx, 1.45, dt)) {
-        this.waiterState = 'serving';
-        this.waiterTimer = 1.6;
-      }
-      this.waiterRig.root.rotation.y = this.waiterRot.value;
-    } else if (this.waiterState === 'serving') {
-      this.waiterTimer -= dt;
-      applySkinnedPose(this.waiterRig, 'idle', this.waiterPhase, dt);
-      if (this.waiterTimer <= 0.6) this.waiterTray.visible = false;
-      if (this.waiterTimer <= 0) {
+      if (moveAlongPath(pos, this.waiterRot, this.waiterPath, this.waiterWpIdx, 2.35, dt)) {
+        // Place real 3D dish on customer's table!
+        if (this.waiterDelivery) {
+          const tIdx = this.waiterDelivery.order.tableIndex;
+          const recipe = this.waiterDelivery.order.recipe;
+          this.diorama.placeDishOnTable(tIdx, recipe.id, { recipe });
+          const guest = this.customers.find((c) => c.tableIndex === tIdx && c.state === 'waiting_food');
+          if (guest) {
+            guest.state = 'eating';
+            guest.timer = 7.5;
+            guest.servedWokHei = this.waiterDelivery.wokHei;
+            guest.servedBurnt = this.waiterDelivery.burnt;
+            this.applyEatingReaction(guest, recipe, this.waiterDelivery.wokHei, this.waiterDelivery.burnt);
+          }
+        }
+        this.waiterTray.visible = false;
+        this.waiterDelivery = null;
         const rev = [...this.waiterPath].reverse();
         rev.push(V(1.55, -0.82));
         this.waiterPath = rev;
         this.waiterWpIdx.value = 0;
-        this.waiterState = 'to_pass';
-        this.waiterTargetTable = (this.waiterTargetTable + 1) % 5;
+        this.waiterState = 'returning';
       }
+      this.waiterRig.root.rotation.y = this.waiterRot.value;
     } else {
       applySkinnedPose(this.waiterRig, 'walk', this.waiterPhase, dt);
-      if (moveAlongPath(pos, this.waiterRot, this.waiterPath, this.waiterWpIdx, 1.45, dt)) {
-        this.waiterState = 'at_pass';
-        this.waiterTimer = 3.2;
+      if (moveAlongPath(pos, this.waiterRot, this.waiterPath, this.waiterWpIdx, 2.35, dt)) {
+        this.waiterState = 'idle';
       }
       this.waiterRig.root.rotation.y = this.waiterRot.value;
     }
@@ -879,42 +1382,66 @@ export class RestaurantSimulation {
     const pos = this.courierRig.root.position;
     pos.y = pos.x < -5.2 ? -0.04 : 0;
 
-    if (this.courierState === 'entering') {
-      applySkinnedPose(this.courierRig, 'walk', this.courierPhase, dt);
-      if (moveAlongPath(pos, this.courierRot, this.courierPath, this.courierWpIdx, 1.55, dt)) {
-        this.courierState = 'waiting';
-        this.courierTimer = 3.6;
-      }
-      this.courierRig.root.rotation.y = this.courierRot.value;
-    } else if (this.courierState === 'waiting') {
-      this.courierTimer -= dt;
-      this.courierRot.value = THREE.MathUtils.lerp(this.courierRot.value, Math.PI / 2, Math.min(1, dt * 8));
-      this.courierRig.root.rotation.y = this.courierRot.value;
-      applySkinnedPose(this.courierRig, 'wait', this.courierPhase, dt);
-      if (this.courierTimer <= 1.2) this.courierBag.visible = true;
-      if (this.courierTimer <= 0) {
-        this.courierPath = [V(2.35, 3.02), V(-2.65, 3.02), V(-4.45, 2.65), V(-6.15, 2.65), V(-6.15, -3.5)];
-        this.courierWpIdx.value = 0;
-        this.courierState = 'leaving';
-      }
-    } else if (this.courierState === 'leaving') {
-      applySkinnedPose(this.courierRig, 'walk', this.courierPhase, dt);
-      if (moveAlongPath(pos, this.courierRot, this.courierPath, this.courierWpIdx, 1.55, dt)) {
-        this.courierState = 'outside';
-        this.courierTimer = 8.0;
-        this.courierBag.visible = false;
-      }
-      this.courierRig.root.rotation.y = this.courierRot.value;
-    } else {
+    if (this.courierState === 'outside') {
       this.courierTimer -= dt;
       applySkinnedPose(this.courierRig, 'idle', this.courierPhase, dt);
       if (this.courierTimer <= 0) {
-        pos.set(-6.15, -0.04, -3.4);
+        this.courierOrder = this.activeMenu[Math.floor(Math.random() * this.activeMenu.length)];
+        pos.set(-6.15, -0.04, -2.8);
         this.courierPath = [V(-6.15, 2.65), V(-4.45, 2.65), V(-2.65, 3.02), V(2.35, 3.02), V(2.42, 2.38)];
         this.courierWpIdx.value = 0;
         this.courierState = 'entering';
       }
+    } else if (this.courierState === 'entering') {
+      applySkinnedPose(this.courierRig, 'walk', this.courierPhase, dt);
+      if (moveAlongPath(pos, this.courierRot, this.courierPath, this.courierWpIdx, 1.85, dt)) {
+        this.courierState = 'needs_accept';
+        this.courierPatience = this.upgrades.takeoutUpgraded ? 34 : 26;
+      }
+      this.courierRig.root.rotation.y = this.courierRot.value;
+    } else if (this.courierState === 'needs_accept' || this.courierState === 'waiting_food') {
+      this.courierRot.value = THREE.MathUtils.lerp(this.courierRot.value, Math.PI / 2, Math.min(1, dt * 8));
+      this.courierRig.root.rotation.y = this.courierRot.value;
+      applySkinnedPose(this.courierRig, 'wait', this.courierPhase, dt);
+
+      if (this.mode === 'showcase' && this.courierState === 'needs_accept') {
+        this.handleAction({ kind: 'takeout_accept' });
+      }
+      if (this.mode === 'service') {
+        this.courierPatience -= dt;
+        if (this.courierPatience <= 0) {
+          this.dayMissed += 1;
+          this.localRep = Math.max(0, this.localRep - 2);
+          sfx.warnBuzz();
+          this.courierPath = [V(2.35, 3.02), V(-2.65, 3.02), V(-4.45, 2.65), V(-6.15, 2.65), V(-6.15, -3.5)];
+          this.courierWpIdx.value = 0;
+          this.courierState = 'leaving';
+        }
+      }
+    } else {
+      applySkinnedPose(this.courierRig, 'walk', this.courierPhase, dt);
+      if (moveAlongPath(pos, this.courierRot, this.courierPath, this.courierWpIdx, 1.85, dt)) {
+        this.courierState = 'outside';
+        this.courierTimer = 15.0;
+        this.courierBag.visible = false;
+      }
+      this.courierRig.root.rotation.y = this.courierRot.value;
     }
+  }
+
+  private findFreeCleanTable(): number {
+    const maxTables = this.upgrades.expandedTables ? 6 : 5;
+    const occupied = new Set<number>();
+    for (const c of this.customers) {
+      if (c.state !== 'outside' && c.state !== 'leaving') occupied.add(c.tableIndex);
+    }
+    for (const tIdx of this.checkouts.keys()) occupied.add(tIdx);
+    const candidates: number[] = [];
+    for (let i = 0; i < maxTables; i++) {
+      if (!occupied.has(i)) candidates.push(i);
+    }
+    if (candidates.length === 0) return -1;
+    return candidates[Math.floor(Math.random() * candidates.length)];
   }
 
   private updateCustomers(dt: number) {
@@ -923,105 +1450,158 @@ export class RestaurantSimulation {
       const pos = c.rig.root.position;
       pos.y = pos.x < -5.2 ? -0.04 : 0;
 
-      if (c.state === 'entering') {
-        this.setCustomerExpr(c, 'happy');
-        applySkinnedPose(c.rig, 'walk', c.phase, dt);
-        if (moveAlongPath(pos, c.rotY, c.waypoints, c.wpIdx, 1.32, dt)) {
-          const seat = this.diorama.tableSlots[c.tableIndex].seats[c.seatIndex];
-          pos.set(seat.pos.x, 0, seat.pos.z);
-          c.rotY.value = seat.chairRotY;
-          c.state = 'seated';
-          c.timer = 20 + (c.tableIndex % 3) * 6;
-        }
-        c.rig.root.rotation.y = c.rotY.value;
-      } else if (c.state === 'seated') {
-        c.timer -= dt;
-        const seat = this.diorama.tableSlots[c.tableIndex].seats[c.seatIndex];
-        c.rig.root.rotation.y = THREE.MathUtils.lerp(c.rig.root.rotation.y, seat.chairRotY, Math.min(1, dt * 8));
-
-        // Handle 3-beat stop-motion comedy reaction!
-        let pose: PoseMode = 'sit_eat';
-        if (c.reactMode !== 'none') {
-          c.reactTimer -= dt;
-          if (c.reactMode === 'shock') {
-            pose = 'sit_shock';
-            if (c.reactTimer <= 0) {
-              c.reactMode = c.reactNextMode;
-              c.reactQuote = c.reactNextQuote;
-              c.reactTimer = 5.5;
-              this.setCustomerExpr(c, c.reactMode);
-            }
-          } else if (c.reactMode === 'yum') {
-            pose = 'sit_yum';
-            if (c.reactTimer <= 0) {
-              c.reactMode = 'none';
-              this.setCustomerExpr(c, 'happy');
-            }
-          } else if (c.reactMode === 'spicy') {
-            pose = 'sit_shock';
-            if (c.reactTimer <= 0) {
-              c.reactMode = 'none';
-              this.setCustomerExpr(c, 'happy');
-            }
-          }
-        }
-        applySkinnedPose(c.rig, pose, c.phase, dt);
-
-        if (c.timer <= 0) {
-          c.reactMode = 'none';
-          this.setCustomerExpr(c, 'happy');
-          c.waypoints = this.buildPayAndLeavePath(c.tableIndex);
-          c.wpIdx.value = 0;
-          c.state = 'paying';
-        }
-      } else if (c.state === 'paying') {
-        if (c.wpIdx.value < c.waypoints.length) {
-          applySkinnedPose(c.rig, 'walk', c.phase, dt);
-          if (moveAlongPath(pos, c.rotY, c.waypoints, c.wpIdx, 1.32, dt)) {
-            c.timer = 2.4;
-          }
-          c.rig.root.rotation.y = c.rotY.value;
-        } else {
-          c.timer -= dt;
-          c.rig.root.rotation.y = THREE.MathUtils.lerp(c.rig.root.rotation.y, Math.PI / 2, Math.min(1, dt * 8));
-          applySkinnedPose(c.rig, 'wait', c.phase, dt);
-          if (c.timer <= 0) {
-            c.waypoints = this.buildExitPath();
-            c.wpIdx.value = 0;
-            c.state = 'leaving';
-          }
-        }
-      } else if (c.state === 'leaving') {
-        applySkinnedPose(c.rig, 'walk', c.phase, dt);
-        if (moveAlongPath(pos, c.rotY, c.waypoints, c.wpIdx, 1.35, dt)) {
-          c.state = 'outside';
-          c.timer = 5.0;
-        }
-        c.rig.root.rotation.y = c.rotY.value;
-      } else {
+      if (c.state === 'outside') {
         c.timer -= dt;
         applySkinnedPose(c.rig, 'idle', c.phase, dt);
         if (c.timer <= 0) {
-          pos.set(-6.20, -0.04, -3.1);
-          c.waypoints = this.buildEnterPath(c.tableIndex, c.seatIndex);
-          c.wpIdx.value = 0;
-          c.state = 'entering';
+          const freeTable = this.findFreeCleanTable();
+          if (freeTable >= 0) {
+            c.tableIndex = freeTable;
+            c.seatIndex = 0;
+            c.recipe = this.pickRecipeFor(c);
+            c.waypoints = this.buildEnterPath(freeTable, 0);
+            c.wpIdx.value = 0;
+            pos.set(-6.15, -0.04, 0.8 + (Math.random() - 0.5) * 1.4);
+            c.state = 'entering';
+            this.setCustomerExpr(c, 'happy');
+          } else {
+            c.timer = 2.0;
+          }
         }
+      } else if (c.state === 'entering') {
+        applySkinnedPose(c.rig, 'walk', c.phase, dt);
+        if (moveAlongPath(pos, c.rotY, c.waypoints, c.wpIdx, 1.55, dt)) {
+          const seat = this.diorama.tableSlots[c.tableIndex].seats[c.seatIndex];
+          pos.set(seat.pos.x, 0, seat.pos.z);
+          c.rotY.value = seat.chairRotY;
+          c.rig.root.rotation.y = seat.chairRotY;
+          c.state = 'ready_order';
+          c.maxPatience = 34;
+          c.patience = 34;
+        }
+        c.rig.root.rotation.y = c.rotY.value;
+      } else if (c.state === 'ready_order') {
+        const seat = this.diorama.tableSlots[c.tableIndex].seats[c.seatIndex];
+        c.rig.root.rotation.y = seat.chairRotY;
+        applySkinnedPose(c.rig, 'sit_wait', c.phase, dt);
+
+        if (this.mode === 'showcase') {
+          this.handleAction({ kind: 'take_order', tableIndex: c.tableIndex });
+        } else {
+          c.patience -= dt;
+          if (c.patience <= 0) {
+            this.customerWalkout(c);
+          }
+        }
+      } else if (c.state === 'waiting_food') {
+        const seat = this.diorama.tableSlots[c.tableIndex].seats[c.seatIndex];
+        c.rig.root.rotation.y = seat.chairRotY;
+        applySkinnedPose(c.rig, 'sit_eat', c.phase * 0.4, dt);
+
+        if (this.mode === 'service') {
+          c.patience -= dt;
+          if (c.patience < 10) this.setCustomerExpr(c, 'shock');
+          if (c.patience <= 0) {
+            this.customerWalkout(c);
+          }
+        }
+      } else if (c.state === 'eating') {
+        c.timer -= dt;
+        const seat = this.diorama.tableSlots[c.tableIndex].seats[c.seatIndex];
+        c.rig.root.rotation.y = seat.chairRotY;
+
+        if (c.reactTimer > 0) {
+          c.reactTimer -= dt;
+          if (c.reactTimer <= 0) {
+            if (c.reactMode === 'shock') {
+              c.reactMode = c.reactNextMode;
+              c.reactQuote = c.reactNextQuote;
+              c.reactTimer = 4.2;
+              this.setCustomerExpr(c, c.reactMode === 'spicy' ? 'spicy' : 'yum');
+            } else {
+              c.reactMode = 'none';
+              this.setCustomerExpr(c, 'happy');
+            }
+          }
+        }
+
+        const sitPose: PoseMode =
+          c.reactMode === 'shock' ? 'sit_shock' : c.reactMode === 'yum' ? 'sit_yum' : 'sit_eat';
+        applySkinnedPose(c.rig, sitPose, c.phase, dt);
+
+        if (c.timer <= 0) {
+          // Customer finishes meal -> leaves dirty dishes + gold bill on table!
+          const base = c.recipe.price;
+          let tip = 2;
+          if (c.servedWokHei) tip += Math.round(base * 0.35);
+          if (this.upgrades.bistroChairs) tip += Math.round(base * 0.15);
+          if (c.servedBurnt || c.recipe.isDarkCuisine) tip = 0;
+
+          // Update dual neighborhood reputation!
+          if (!c.servedBurnt && !c.recipe.isDarkCuisine) {
+            if (c.recipe.tradScore >= 4) this.tradRep = Math.min(100, this.tradRep + (c.servedWokHei ? 3 : 2));
+            if (c.recipe.localScore >= 4) this.localRep = Math.min(100, this.localRep + (c.servedWokHei ? 3 : 2));
+          } else {
+            this.tradRep = Math.max(0, this.tradRep - 2);
+          }
+
+          this.diorama.placeDirtyDishesOnTable(c.tableIndex);
+          this.checkouts.set(c.tableIndex, {
+            tableIndex: c.tableIndex,
+            amount: base,
+            tip,
+            wokHei: c.servedWokHei,
+          });
+
+          if (this.mode === 'showcase') {
+            this.handleAction({ kind: 'checkout', tableIndex: c.tableIndex });
+          }
+
+          c.reactMode = 'none';
+          this.setCustomerExpr(c, 'happy');
+          c.waypoints = this.buildExitPath(c.tableIndex);
+          c.wpIdx.value = 0;
+          c.state = 'leaving';
+        }
+      } else if (c.state === 'leaving') {
+        applySkinnedPose(c.rig, 'walk', c.phase, dt);
+        if (moveAlongPath(pos, c.rotY, c.waypoints, c.wpIdx, 1.55, dt)) {
+          c.state = 'outside';
+          c.timer = 3.5 + Math.random() * 4.5;
+        }
+        c.rig.root.rotation.y = c.rotY.value;
       }
     }
   }
 
+  private customerWalkout(c: CustomerAgent) {
+    this.dayMissed += 1;
+    this.tradRep = Math.max(0, this.tradRep - 3);
+    this.localRep = Math.max(0, this.localRep - 3);
+    sfx.warnBuzz();
+    this.addPopup(
+      new THREE.Vector3(c.rig.root.position.x, 1.75, c.rig.root.position.z),
+      '等太久走了!',
+      'red'
+    );
+    // Drop any pending kitchen order for this table
+    this.kitchenQueue = this.kitchenQueue.filter((o) => o.tableIndex !== c.tableIndex);
+    c.waypoints = this.buildExitPath(c.tableIndex);
+    c.wpIdx.value = 0;
+    c.state = 'leaving';
+  }
+
   private updateDoor(dt: number) {
-    let someoneNear = false;
-    const actors = [...this.customers.map((c) => c.rig.root.position), this.courierRig.root.position];
-    for (const p of actors) {
-      if (Math.hypot(p.x - this.doorPos.x, p.z - this.doorPos.z) < 0.95) {
-        someoneNear = true;
-        break;
-      }
+    let near = false;
+    const check = (p: THREE.Vector3) => {
+      if (Math.hypot(p.x - this.doorPos.x, p.z - this.doorPos.z) < 1.25) near = true;
+    };
+    check(this.courierRig.root.position);
+    for (const c of this.customers) {
+      if (c.state === 'entering' || c.state === 'leaving') check(c.rig.root.position);
     }
-    const target = someoneNear ? -1.12 : 0.0;
-    this.doorAngle = THREE.MathUtils.lerp(this.doorAngle, target, Math.min(1, dt * 6.5));
+    const target = near ? -1.12 : 0;
+    this.doorAngle = THREE.MathUtils.lerp(this.doorAngle, target, Math.min(1, dt * 7));
     this.diorama.setDoorAngle(this.doorAngle);
   }
 }

@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import type { MaterialBank } from './materials';
 import type { AssetBank } from './assets';
-import { DishComposer, type ContainerType, type DishId, type ToppingType } from './dishes';
+import {
+  DishComposer,
+  type ContainerType,
+  type DishId,
+  type RecipeDef,
+  type ToppingType,
+} from './dishes';
 
 export interface TableSlot {
   id: number;
@@ -35,8 +41,11 @@ export interface DioramaController {
   placeDishOnTable: (
     tableIndex: number,
     dishId: DishId,
-    overrides?: { container?: ContainerType; topping?: ToppingType }
+    overrides?: { container?: ContainerType; topping?: ToppingType; recipe?: RecipeDef }
   ) => void;
+  clearTableDish: (tableIndex: number) => void;
+  placeDirtyDishesOnTable: (tableIndex: number) => void;
+  setPassDish: (recipe: RecipeDef | null) => void;
   setNightFactor: (t: number) => void;
   getActiveWok: () => THREE.Object3D;
 }
@@ -1235,19 +1244,53 @@ export function buildRestaurantDiorama(
   rebuildChairs('classic');
 
   // Seed initial appetite-inducing 3D dishes across tables!
-  function placeDishOnTable(
-    tableIndex: number,
-    dishId: DishId,
-    overrides?: { container?: ContainerType; topping?: ToppingType }
-  ) {
+  function clearTableDish(tableIndex: number) {
     const slot = tableSlots[tableIndex];
     if (!slot) return;
     while (slot.dishMount.children.length > 0) {
       slot.dishMount.remove(slot.dishMount.children[0]);
     }
+  }
+
+  function placeDishOnTable(
+    tableIndex: number,
+    dishId: DishId,
+    overrides?: { container?: ContainerType; topping?: ToppingType; recipe?: RecipeDef }
+  ) {
+    const slot = tableSlots[tableIndex];
+    if (!slot) return;
+    clearTableDish(tableIndex);
     const dish = dishComposer.compose(dishId, overrides);
     dish.scale.setScalar(1.18); // slightly heightened miniature legibility
     slot.dishMount.add(dish);
+  }
+
+  function placeDirtyDishesOnTable(tableIndex: number) {
+    const slot = tableSlots[tableIndex];
+    if (!slot) return;
+    clearTableDish(tableIndex);
+    const plate = assets.dishParts['plate_ceramic']?.clone(true);
+    if (plate) {
+      plate.scale.setScalar(1.1);
+      slot.dishMount.add(plate);
+    }
+    const bowl = assets.dishParts['bowl_ceramic']?.clone(true);
+    if (bowl) {
+      bowl.position.set(0.03, 0.024, -0.01);
+      bowl.rotation.z = 0.14;
+      bowl.scale.setScalar(0.88);
+      slot.dishMount.add(bowl);
+    }
+  }
+
+  function setPassDish(recipe: RecipeDef | null) {
+    while (passDishMount.children.length > 0) {
+      passDishMount.remove(passDishMount.children[0]);
+    }
+    if (!recipe) return;
+    const dish = dishComposer.composeRecipe(recipe);
+    dish.scale.setScalar(1.18);
+    passDishMount.add(dish);
   }
 
   placeDishOnTable(0, 'cheese_fried_dumplings');
@@ -1269,9 +1312,6 @@ export function buildRestaurantDiorama(
       const expSlot = tableSlots[5];
       if (expSlot) {
         expSlot.group.visible = expanded;
-        if (expanded && expSlot.dishMount.children.length === 0) {
-          placeDishOnTable(5, 'boiled_dumplings');
-        }
       }
     },
     setKitchenTier(tier) {
@@ -1313,6 +1353,9 @@ export function buildRestaurantDiorama(
       chalkFace.material = funny ? mats.aFrameMenuFunnyMat : mats.aFrameMenuMat;
     },
     placeDishOnTable,
+    clearTableDish,
+    placeDirtyDishesOnTable,
+    setPassDish,
     setNightFactor(t: number) {
       nightEmissives.forEach((e) => {
         e.mat.emissiveIntensity = THREE.MathUtils.lerp(e.day, e.night, t);

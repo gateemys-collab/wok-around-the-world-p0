@@ -433,125 +433,211 @@ def build_lucky_cat():
     export_glb('lucky_cat.glb')
 
 
-# 7. Modular 3D Dish & Tableware Parts Pack (kept as separate named objects!)
+# 7. High-Craft Modular 3D Dish & Tableware Parts Pack (kept as separate named objects!)
 def build_dish_parts():
     reset_scene()
-    ceramic_w = make_mat('ceramic_white', 0xf0ebe1, 0.22)
-    ceramic_rim = make_mat('ceramic_celadon', 0x678578, 0.26)
-    slate = make_mat('slate_dark', 0x2c2f34, 0.62)
-    dough_boil = make_mat('dough_boiled', 0xeee5cf, 0.42)
-    dough_fry = make_mat('dough_fried', 0xd59642, 0.46)
-    cheese_m = make_mat('cheese_melt', 0xefb738, 0.24)
-    tofu_m = make_mat('tofu', 0xf4ecda, 0.34)
-    chicken_m = make_mat('chicken', 0xa8552b, 0.38)
-    peanut_m = make_mat('peanut', 0xc9965c, 0.56)
-    pine_m = make_mat('pineapple', 0xf0be32, 0.32)
-    rice_m = make_mat('rice', 0xf6f2e8, 0.62)
-    chili_m = make_mat('chili', 0xb6271d, 0.30)
-    scallion_m = make_mat('scallion', 0x4b873e, 0.42)
-    egg_m = make_mat('egg', 0xf0c94f, 0.50)
+    ceramic_w = make_mat('ceramic_white', 0xf3eee3, 0.18)
+    ceramic_blue = make_mat('ceramic_blue_rim', 0x385c78, 0.22)
+    ceramic_red = make_mat('ceramic_red_rim', 0xa63529, 0.22)
+    ceramic_celadon = make_mat('ceramic_celadon', 0x678578, 0.24)
+    slate = make_mat('slate_dark', 0x2b2e33, 0.58)
+    bamboo = make_mat('bamboo_mini', 0xc9a36a, 0.72)
+    bamboo_dark = make_mat('bamboo_mini_band', 0x9c723e, 0.68)
+    dough_boil = make_mat('dough_boiled', 0xf3ead4, 0.36)
+    dough_fry = make_mat('dough_fried', 0xd8933a, 0.36)
+    dough_sear = make_mat('dough_sear', 0x8f491a, 0.42)
+    cheese_m = make_mat('cheese_melt', 0xf2b52c, 0.16)
+    tofu_m = make_mat('tofu', 0xf8f1e2, 0.26)
+    mince_m = make_mat('pork_mince', 0x5c2b1a, 0.34)
+    chicken_m = make_mat('chicken', 0xa64d22, 0.24)
+    peanut_m = make_mat('peanut', 0xd49c58, 0.44)
+    pine_m = make_mat('pineapple', 0xf5c42e, 0.26)
+    rice_m = make_mat('rice', 0xf4ead2, 0.56)
+    chili_m = make_mat('chili', 0xb82218, 0.22)
+    scallion_m = make_mat('scallion', 0x458e38, 0.34)
+    egg_m = make_mat('egg', 0xf4ca42, 0.44)
+    bacon_m = make_mat('bacon_crisp', 0x8f3324, 0.30)
+    choco_m = make_mat('choco_lava', 0x341910, 0.12)
+    vanilla_m = make_mat('vanilla_cream', 0xfbf3df, 0.44)
     paper_m = make_mat('takeout_paper', 0xf2ede4, 0.82)
-    wire_m = make_mat('wire', 0xb8bec2, 0.30, 0.85)
     soy_glass = make_mat('soy_dark', 0x2a1812, 0.14)
-    soy_cap = make_mat('soy_red', 0xa83226, 0.35)
 
-    # All parts placed at origin (0,0,0) as independent named objects so DishComposer can clone them cleanly!
-    # 1. Ceramic round dinner plate (diameter ~0.24m)
-    make_lathe('plate_ceramic', ceramic_w, [
-        (0.0, 0.0), (0.068, 0.0), (0.075, 0.008), (0.118, 0.022), (0.122, 0.025),
-        (0.116, 0.027), (0.072, 0.013), (0.0, 0.010)
-    ], seg=28)
+    def join_objs(objs, new_name):
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in objs:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+        bpy.ops.object.join()
+        objs[0].name = new_name
+        return objs[0]
 
-    # 2. Ceramic deep Chinese bowl (diameter ~0.18m)
-    make_lathe('bowl_ceramic', ceramic_w, [
-        (0.0, 0.0), (0.044, 0.0), (0.046, 0.012), (0.078, 0.045), (0.092, 0.078),
-        (0.086, 0.080), (0.071, 0.048), (0.040, 0.016), (0.0, 0.014)
-    ], seg=26)
+    # 1. Ceramic round dinner plate with subtle cobalt-blue hand-painted rim accent!
+    p_body = make_lathe('p_b', ceramic_w, [
+        (0.0, 0.0), (0.068, 0.0), (0.076, 0.009), (0.120, 0.023), (0.124, 0.026),
+        (0.118, 0.028), (0.072, 0.013), (0.0, 0.010)
+    ], seg=32)
+    p_rim = make_lathe('p_r', ceramic_blue, [
+        (0.112, 0.024), (0.123, 0.0265), (0.119, 0.029), (0.109, 0.0255)
+    ], seg=32)
+    join_objs([p_body, p_rim], 'plate_ceramic')
 
-    # 3. Fine-dining matte slate platter
-    make_rbox('plate_slate', slate, (0.25, 0.18, 0.014), loc=(0, 0, 0.007), bevel=0.004)
+    # 2. Classic Chinese deep porcelain bowl with vintage crimson rim band!
+    b_body = make_lathe('b_b', ceramic_w, [
+        (0.0, 0.0), (0.044, 0.0), (0.047, 0.013), (0.080, 0.046), (0.094, 0.080),
+        (0.088, 0.082), (0.072, 0.049), (0.040, 0.016), (0.0, 0.014)
+    ], seg=32)
+    b_rim = make_lathe('b_r', ceramic_red, [
+        (0.090, 0.073), (0.095, 0.080), (0.089, 0.083), (0.085, 0.075)
+    ], seg=32)
+    join_objs([b_body, b_rim], 'bowl_ceramic')
 
-    # 4. Sculpted pleated crescent boiled dumpling (jiaozi!)
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=1.0)
-    for v in bm.verts:
-        x, y, z = v.co
-        # flatten bottom, pinch curved crescent top ridge with pleats!
-        z_new = max(-0.25, z)
-        ridge = max(0.0, z_new)
-        pleat = 0.003 * math.sin(x * 18.0) * ridge
-        curve_y = 0.011 * (1.0 - x * x)
-        v.co = Vector((x * 0.032, (y * (0.015 * (1.0 - 0.65 * ridge))) + curve_y + pleat, (z_new + 0.25) * 0.019))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    mesh_from_bm('dumpling_boiled', bm, dough_boil, smooth=True)
+    # 3. Artisanal matte slate platter
+    make_rbox('plate_slate', slate, (0.26, 0.19, 0.014), loc=(0, 0, 0.007), bevel=0.004)
 
-    # 5. Crispy golden fried dumpling (slightly plumper golden crust)
-    bm2 = bmesh.new()
-    bmesh.ops.create_uvsphere(bm2, u_segments=14, v_segments=10, radius=1.0)
-    for v in bm2.verts:
-        x, y, z = v.co
-        z_new = max(-0.25, z)
-        ridge = max(0.0, z_new)
-        pleat = 0.0035 * math.sin(x * 16.0) * ridge
-        curve_y = 0.010 * (1.0 - x * x)
-        v.co = Vector((x * 0.034, (y * (0.016 * (1.0 - 0.58 * ridge))) + curve_y + pleat, (z_new + 0.25) * 0.020))
-    bmesh.ops.recalc_face_normals(bm2, faces=bm2.faces)
-    mesh_from_bm('dumpling_fried', bm2, dough_fry, smooth=True)
+    # 3b. Mini single-tier woven bamboo steamer container (for Xiaolongbao & steamed recipes!)
+    bm_st = make_cyl('st_w', bamboo, 0.105, 0.046, loc=(0, 0, 0.023), seg=28)
+    bm_b1 = make_cyl('st_b1', bamboo_dark, 0.109, 0.009, loc=(0, 0, 0.007), seg=28)
+    bm_b2 = make_cyl('st_b2', bamboo_dark, 0.109, 0.009, loc=(0, 0, 0.041), seg=28)
+    bm_in = make_cyl('st_in', paper_m, 0.096, 0.004, loc=(0, 0, 0.014), seg=24)
+    join_objs([bm_st, bm_b1, bm_b2, bm_in], 'plate_bamboo')
 
-    # 6. Melted gooey cheese blanket / drizzle ribbon (for Cheese Fried Dumplings!)
+    # 4. Sculpted hand-pinched crescent boiled dumpling (9 crisp wave pleats!)
+    def build_dumpling(dname, body_mat, seared=False):
+        bm = bmesh.new()
+        bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=14, radius=1.0)
+        for v in bm.verts:
+            x, y, z = v.co
+            z_new = max(-0.28, z)
+            h_norm = (z_new + 0.28) / 1.28
+            # Pinch narrow crescent dorsal crest with 9 hand-folded wave pleats!
+            crest = max(0.0, (h_norm - 0.52) / 0.48) ** 1.4
+            pleat_wave = 0.0052 * math.sin(x * 24.0) * crest
+            crescent_bend = 0.015 * (1.0 - x * x)
+            belly_pinch = 0.018 * (1.0 - 0.78 * crest)
+            v.co = Vector((
+                x * 0.036,
+                y * belly_pinch + crescent_bend + pleat_wave,
+                h_norm * 0.026
+            ))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        obj = mesh_from_bm(dname + '_body', bm, body_mat, smooth=True)
+        if seared:
+            # Golden-brown crispy pan-seared bottom skirt!
+            bm_s = bmesh.new()
+            bmesh.ops.create_uvsphere(bm_s, u_segments=18, v_segments=8, radius=1.0)
+            for v in bm_s.verts:
+                x, y, z = v.co
+                crescent_bend = 0.014 * (1.0 - x * x)
+                v.co = Vector((x * 0.035, y * 0.017 + crescent_bend, max(0.0, z) * 0.0055))
+            bmesh.ops.recalc_face_normals(bm_s, faces=bm_s.faces)
+            sear_obj = mesh_from_bm(dname + '_sear', bm_s, dough_sear, smooth=True)
+            join_objs([obj, sear_obj], dname)
+        else:
+            obj.name = dname
+
+    build_dumpling('dumpling_boiled', dough_boil, seared=False)
+    build_dumpling('dumpling_fried', dough_fry, seared=True)
+
+    # 6. Draped melted cheddar blanket with 7 gooey organic drip skirts!
     bm3 = bmesh.new()
-    bmesh.ops.create_uvsphere(bm3, u_segments=18, v_segments=12, radius=1.0)
+    bmesh.ops.create_uvsphere(bm3, u_segments=28, v_segments=14, radius=1.0)
     for v in bm3.verts:
         x, y, z = v.co
+        r2 = x * x + y * y
         ang = math.atan2(y, x)
-        drip = 1.0 + 0.26 * math.sin(ang * 5.0) + 0.14 * math.cos(ang * 3.0)
-        z_wavy = z * 0.009 - 0.005 * max(0.0, (x * x + y * y) - 0.3) * drip
-        v.co = Vector((x * 0.068 * drip, y * 0.056 * drip, z_wavy + 0.008))
+        lobe = 1.0 + 0.28 * math.sin(ang * 7.0) + 0.14 * math.cos(ang * 3.0)
+        drape_drop = -0.012 * max(0.0, r2 - 0.25) * lobe
+        ripple = 0.002 * math.sin(x * 16.0) * math.cos(y * 16.0)
+        v.co = Vector((x * 0.072 * lobe, y * 0.064 * lobe, z * 0.0075 + drape_drop + ripple + 0.012))
     bmesh.ops.recalc_face_normals(bm3, faces=bm3.faces)
     mesh_from_bm('cheese_melt', bm3, cheese_m, smooth=True)
 
-    # 7. Silky beveled tofu cube
-    make_rbox('tofu_cube', tofu_m, (0.021, 0.021, 0.018), loc=(0, 0, 0.009), bevel=0.0035)
+    # 7. Silky beveled tofu cube + spiced minced pork crumble
+    make_rbox('tofu_cube', tofu_m, (0.022, 0.022, 0.018), loc=(0, 0, 0.009), bevel=0.004)
+    make_sphere('mince_bit', mince_m, 1.0, (8, 6), loc=(0, 0, 0.003), scale=(0.0055, 0.0045, 0.0038))
 
-    # 8. Glazed diced chicken chunk
-    make_rbox('chicken_chunk', chicken_m, (0.020, 0.016, 0.014), loc=(0, 0, 0.007), bevel=0.0045)
+    # 8. Irregular organic glazed chicken chunk (not a boxy cube!)
+    bm_ck = bmesh.new()
+    bmesh.ops.create_icosphere(bm_ck, subdivisions=2, radius=1.0)
+    for v in bm_ck.verts:
+        x, y, z = v.co
+        n = 1.0 + 0.22 * math.sin(x * 4.2 + y * 3.1) * math.cos(z * 3.8)
+        v.co = Vector((x * 0.014 * n, y * 0.011 * n, z * 0.0095 * n + 0.008))
+    bmesh.ops.recalc_face_normals(bm_ck, faces=bm_ck.faces)
+    mesh_from_bm('chicken_chunk', bm_ck, chicken_m, smooth=True)
 
     # 9. Roasted peanut
-    make_sphere('peanut_piece', peanut_m, 1.0, (10, 8), loc=(0, 0, 0.005), scale=(0.009, 0.0055, 0.005))
+    make_sphere('peanut_piece', peanut_m, 1.0, (10, 8), loc=(0, 0, 0.005), scale=(0.0095, 0.0058, 0.0052))
 
-    # 10. Golden curved pineapple wedge!
+    # 10. Ribbed curved golden pineapple wedge!
     bm4 = bmesh.new()
     bmesh.ops.create_cube(bm4, size=1.0)
+    bmesh.ops.subdivide_edges(bm4, edges=bm4.edges, cuts=2, use_grid_fill=True)
     for v in bm4.verts:
         x, y, z = v.co
-        # wedge taper along y
-        taper = 0.55 if y < 0 else 1.15
-        v.co = Vector((x * 0.024 * taper, y * 0.022, z * 0.012 + 0.006))
-    o_pine = mesh_from_bm('pineapple_chunk', bm4, pine_m, smooth=True)
-    m_b = o_pine.modifiers.new('bevel', 'BEVEL')
-    m_b.width = 0.0025
-    m_b.segments = 2
+        taper = 0.45 + 0.72 * (y + 0.5)
+        rib = 1.0 + 0.06 * math.sin(x * 26.0)
+        arc_z = -0.003 * (x * x)
+        v.co = Vector((x * 0.026 * taper, y * 0.024, (z * 0.012 * rib) + arc_z + 0.007))
+    bmesh.ops.recalc_face_normals(bm4, faces=bm4.faces)
+    mesh_from_bm('pineapple_chunk', bm4, pine_m, smooth=True)
 
-    # 11. Fluffy mound of rice
+    # 11. Sculpted fluffy rice dome WITH top-down planar UV map for grain/egg/pea CanvasTexture!
     bm5 = bmesh.new()
-    bmesh.ops.create_uvsphere(bm5, u_segments=18, v_segments=12, radius=1.0)
+    bmesh.ops.create_uvsphere(bm5, u_segments=24, v_segments=14, radius=1.0)
+    uv_layer = bm5.loops.layers.uv.new('UVMap')
     for v in bm5.verts:
         x, y, z = v.co
         z_clip = max(0.0, z)
-        bump = 1.0 + 0.045 * math.sin(x * 22.0) * math.cos(y * 22.0)
-        v.co = Vector((x * 0.072 * bump, y * 0.072 * bump, z_clip * 0.052 * bump))
+        grain = 1.0 + 0.055 * math.sin(x * 28.0 + y * 14.0) * math.cos(y * 26.0 - x * 12.0)
+        v.co = Vector((x * 0.074 * grain, y * 0.074 * grain, z_clip * 0.054 * grain))
+    for f in bm5.faces:
+        for lp in f.loops:
+            co = lp.vert.co
+            lp[uv_layer].uv = (co.x / 0.16 + 0.5, co.y / 0.16 + 0.5)
     bmesh.ops.recalc_face_normals(bm5, faces=bm5.faces)
     mesh_from_bm('rice_mound', bm5, rice_m, smooth=True)
 
-    # 12. Dried chili segment
-    make_cyl('chili_piece', chili_m, 0.005, 0.022, loc=(0, 0, 0.005), rot=(math.pi / 2, 0, 0.4), seg=8, r2=0.003)
+    # 12. Curved tapered Sichuan dried red chili pod!
+    chili_pts = [(-0.014, -0.003, 0.004), (-0.004, 0.002, 0.006), (0.006, 0.003, 0.0055), (0.015, -0.002, 0.004)]
+    make_curved_tube('chili_piece', chili_m, chili_pts, radius=0.0042, seg=10)
 
-    # 13. Scallion ring & egg flake
-    make_cyl('scallion_ring', scallion_m, 0.0055, 0.003, loc=(0, 0, 0.002), seg=10)
-    make_sphere('egg_bit', egg_m, 1.0, (8, 6), loc=(0, 0, 0.004), scale=(0.009, 0.007, 0.004))
+    # 13. Hollow crisp green scallion ring & curly egg bit
+    bm_sc = bmesh.new()
+    segs = 12
+    R, r = 0.0048, 0.0014
+    rings_sc = []
+    for i in range(segs):
+        a = 2 * math.pi * i / segs
+        ring = []
+        for j in range(6):
+            b = 2 * math.pi * j / 6
+            rad = R + r * math.cos(b)
+            ring.append(bm_sc.verts.new((rad * math.cos(a), rad * math.sin(a), 0.002 + r * math.sin(b))))
+        rings_sc.append(ring)
+    for i in range(segs):
+        ni = (i + 1) % segs
+        for j in range(6):
+            nj = (j + 1) % 6
+            bm_sc.faces.new((rings_sc[i][j], rings_sc[ni][j], rings_sc[ni][nj], rings_sc[i][nj]))
+    bmesh.ops.recalc_face_normals(bm_sc, faces=bm_sc.faces)
+    mesh_from_bm('scallion_ring', bm_sc, scallion_m, smooth=True)
+
+    make_sphere('egg_bit', egg_m, 1.0, (10, 8), loc=(0, 0, 0.004), scale=(0.010, 0.0075, 0.0045))
+
+    # 13b. Wavy crispy seared bacon ribbon (for custom fusion recipes!)
+    bm_bc = bmesh.new()
+    bmesh.ops.create_cube(bm_bc, size=1.0)
+    bmesh.ops.subdivide_edges(bm_bc, edges=bm_bc.edges, cuts=4, use_grid_fill=True)
+    for v in bm_bc.verts:
+        x, y, z = v.co
+        wave = 0.004 * math.sin(x * 11.0)
+        v.co = Vector((x * 0.044, y * 0.013, z * 0.0025 + wave + 0.006))
+    bmesh.ops.recalc_face_normals(bm_bc, faces=bm_bc.faces)
+    mesh_from_bm('bacon_strip', bm_bc, bacon_m, smooth=True)
 
     # 14. Ceramic teacup
-    make_lathe('tea_cup', ceramic_rim, [
+    make_lathe('tea_cup', ceramic_celadon, [
         (0.0, 0.0), (0.022, 0.0), (0.029, 0.052), (0.031, 0.062),
         (0.027, 0.062), (0.024, 0.050), (0.018, 0.008), (0.0, 0.007)
     ], seg=18)
@@ -573,17 +659,53 @@ def build_dish_parts():
         (0.0, 0.0), (0.026, 0.0), (0.028, 0.045), (0.015, 0.092), (0.014, 0.105), (0.0, 0.105)
     ], seg=16)
 
-    # 17. Pleated Xiaolongbao bun + molten dark chocolate lava crown (for Mischievous Fusion!)
-    choco_m = make_mat('choco_lava', 0x3b1e14, 0.16)
-    make_lathe('bao_bun', dough_boil, [
-        (0.0, 0.0), (0.020, 0.0), (0.026, 0.012), (0.023, 0.026), (0.010, 0.035), (0.006, 0.040), (0.0, 0.039)
-    ], seg=18)
-    make_sphere('choco_drop', choco_m, 1.0, (12, 8), loc=(0, 0, 0.006), scale=(0.015, 0.014, 0.007))
+    # 17. Authentic 14-Pleat Spiral-Twisted Xiaolongbao Soup Dumpling + Molten Chocolate Lava Crown!
+    bm_bao = bmesh.new()
+    bmesh.ops.create_uvsphere(bm_bao, u_segments=28, v_segments=14, radius=1.0)
+    for v in bm_bao.verts:
+        x, y, z = v.co
+        h = max(0.0, (z + 0.65) / 1.65)
+        ang = math.atan2(y, x)
+        # Spiral twisted pleat ribs converging toward the pinched top knot!
+        spiral = ang + h * 1.4
+        pleat = 1.0 + 0.085 * math.sin(spiral * 14.0) * math.sin(h * math.pi)
+        # Classic pear-shaped xiaolongbao profile
+        r_prof = 0.029 * (math.sin(min(1.0, h * 1.15) * math.pi * 0.72) ** 0.7 + 0.18 * (1.0 - h))
+        if h > 0.86:
+            r_prof *= 0.45
+        r_xy = math.hypot(x, y)
+        scale_r = (r_prof * pleat / r_xy) if r_xy > 1e-5 else 0.0
+        v.co = Vector((x * scale_r, y * scale_r, h * 0.042))
+    bmesh.ops.recalc_face_normals(bm_bao, faces=bm_bao.faces)
+    mesh_from_bm('bao_bun', bm_bao, dough_boil, smooth=True)
 
-    # 18. Golden Crispy Fried Mantou Bun + Creamy Vanilla Ice Cream Scoop (for Ice-Cream Fried Mantou!)
-    vanilla_m = make_mat('vanilla_cream', 0xf9f1dc, 0.52)
-    make_rbox('mantou_bun', dough_fry, (0.068, 0.048, 0.042), loc=(0, 0, 0.021), bevel=0.016)
-    make_sphere('icecream_scoop', vanilla_m, 0.028, (16, 12), loc=(0, 0, 0.026))
+    # Molten dark chocolate lava crown with organic dripping fingers
+    bm_ch = bmesh.new()
+    bmesh.ops.create_uvsphere(bm_ch, u_segments=18, v_segments=10, radius=1.0)
+    for v in bm_ch.verts:
+        x, y, z = v.co
+        ang = math.atan2(y, x)
+        drip = 1.0 + 0.25 * math.sin(ang * 5.0)
+        v.co = Vector((x * 0.016 * drip, y * 0.016 * drip, z * 0.008 - 0.003 * (x * x + y * y) * drip + 0.006))
+    bmesh.ops.recalc_face_normals(bm_ch, faces=bm_ch.faces)
+    mesh_from_bm('choco_drop', bm_ch, choco_m, smooth=True)
+
+    # 18. Golden Crispy Fried Mantou Bun + Fluted-Skirt Vanilla Ice Cream Scoop!
+    m_base = make_rbox('mt_b', dough_boil, (0.064, 0.044, 0.018), loc=(0, 0, 0.009), bevel=0.008)
+    m_top = make_rbox('mt_t', dough_fry, (0.068, 0.048, 0.032), loc=(0, 0, 0.026), bevel=0.015)
+    join_objs([m_base, m_top], 'mantou_bun')
+
+    bm_ic = bmesh.new()
+    bmesh.ops.create_uvsphere(bm_ic, u_segments=22, v_segments=14, radius=1.0)
+    for v in bm_ic.verts:
+        x, y, z = v.co
+        ang = math.atan2(y, x)
+        # Fluted scoop skirt around bottom + soft organic ice-cream texture dimples
+        skirt = 1.18 + 0.12 * math.sin(ang * 10.0) if z < -0.35 else 1.0
+        dimple = 1.0 + 0.035 * math.sin(x * 18.0) * math.cos(y * 18.0)
+        v.co = Vector((x * 0.028 * skirt * dimple, y * 0.028 * skirt * dimple, max(-0.55, z) * 0.026 * dimple + 0.022))
+    bmesh.ops.recalc_face_normals(bm_ic, faces=bm_ic.faces)
+    mesh_from_bm('icecream_scoop', bm_ic, vanilla_m, smooth=True)
 
     bake_all()
     bpy.context.view_layer.update()

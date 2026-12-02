@@ -1,181 +1,285 @@
 import * as THREE from 'three';
 import type { AssetBank } from './assets';
 
-export type DishId =
-  | 'kung_pao'
-  | 'mapo_tofu'
-  | 'egg_fried_rice'
-  | 'boiled_dumplings'
-  | 'cheese_fried_dumplings'
-  | 'pineapple_mapo_tofu'
-  | 'choco_xiaolongbao'
-  | 'icecream_mantou';
+export type DishId = string;
+export type ContainerType = 'plate' | 'bowl' | 'slate' | 'bamboo';
+export type ToppingType = 'none' | 'cheese' | 'pineapple' | 'chili' | 'choco' | 'icecream' | 'bacon';
 
-export type ContainerType = 'plate' | 'bowl' | 'slate';
-export type ToppingType = 'none' | 'cheese' | 'pineapple' | 'chili';
+export type BaseKind = 'dumpling' | 'mapo' | 'kung_pao' | 'rice' | 'bao' | 'mantou';
+export type TwistKind = 'classic' | 'cheese' | 'pineapple' | 'choco' | 'icecream' | 'bacon';
+export type MethodKind = 'wok' | 'fry' | 'steam';
 
-export interface DishSpec {
-  id: DishId;
-  nameZh: string;
-  nameEn: string;
-  category: 'traditional' | 'fusion';
-  styleTag: string;
-  desc: string;
-  shockLevel: number; // 1-5 文化冲击度
-  yumLevel: number;   // 1-5 真香上头度
-  shockQuote: string;
-  yumQuote: string;
-  defaultContainer: ContainerType;
-  defaultTopping: ToppingType;
-  sauceColor: number;
-  sauceOpacity: number;
-  baseKind:
-    | 'kung_pao'
-    | 'mapo'
-    | 'rice'
-    | 'boiled_dumpling'
-    | 'fried_dumpling'
-    | 'choco_bao'
-    | 'icecream_mantou';
+export interface RecipeDef {
+  id: string;
+  name: string;
+  icon: string;
+  price: number;
+  base: BaseKind;
+  twist: TwistKind;
+  method: MethodKind;
+  container: ContainerType;
+  tradScore: number;  // 1-5 传统度
+  localScore: number; // 1-5 本地人气
+  verdict: string;    // 极简4字标签
+  isFusion: boolean;
+  isDarkCuisine?: boolean;
+  cookSec: number;
+  shortShock: string; // 2-5字第一反应
+  shortYum: string;   // 2-5字吃完反应
 }
 
-export const DISH_CATALOG: DishSpec[] = [
+export const FUSION_BASES: Array<{ id: BaseKind; label: string; icon: string }> = [
+  { id: 'dumpling', label: '饺子', icon: '🥟' },
+  { id: 'mapo', label: '麻婆豆腐', icon: '🌶️' },
+  { id: 'kung_pao', label: '宫保鸡丁', icon: '🍗' },
+  { id: 'rice', label: '蛋炒饭', icon: '🍚' },
+  { id: 'bao', label: '小笼包', icon: '🥢' },
+  { id: 'mantou', label: '馒头', icon: '🥖' },
+];
+
+export const FUSION_TWISTS: Array<{ id: TwistKind; label: string; icon: string }> = [
+  { id: 'classic', label: '本味', icon: '✨' },
+  { id: 'cheese', label: '车打芝士', icon: '🧀' },
+  { id: 'pineapple', label: '煎菠萝', icon: '🍍' },
+  { id: 'choco', label: '黑巧流心', icon: '🍫' },
+  { id: 'icecream', label: '香草冰球', icon: '🍨' },
+  { id: 'bacon', label: '枫糖培根', icon: '🥓' },
+];
+
+export const FUSION_METHODS: Array<{ id: MethodKind; label: string; icon: string }> = [
+  { id: 'wok', label: '猛火炒', icon: '🔥' },
+  { id: 'fry', label: '脆油炸', icon: '🍳' },
+  { id: 'steam', label: '竹笼蒸', icon: '♨️' },
+];
+
+export const STARTER_RECIPES: RecipeDef[] = [
   {
     id: 'kung_pao',
-    nameZh: '宫保鸡丁',
-    nameEn: 'Kung Pao Chicken',
-    category: 'traditional',
-    styleTag: '经典热炒盘',
-    desc: '酱色油亮鸡丁搭配脆香花生、干红辣椒段与青葱，稳住海外街区口碑的王牌川菜。',
-    shockLevel: 1,
-    yumLevel: 5,
-    shockQuote: '哇，这锅气直接飘到门口了！',
-    yumQuote: '花生配嫩鸡丁太下饭了！',
-    defaultContainer: 'plate',
-    defaultTopping: 'none',
-    sauceColor: 0x7d2f14,
-    sauceOpacity: 0.92,
-    baseKind: 'kung_pao',
+    name: '宫保鸡丁',
+    icon: '🍗',
+    price: 16,
+    base: 'kung_pao',
+    twist: 'classic',
+    method: 'wok',
+    container: 'plate',
+    tradScore: 5,
+    localScore: 4,
+    verdict: '镇店招牌',
+    isFusion: false,
+    cookSec: 4.5,
+    shortShock: '好香！',
+    shortYum: '锅气十足',
   },
   {
     id: 'mapo_tofu',
-    nameZh: '麻婆豆腐',
-    nameEn: 'Mapo Tofu',
-    category: 'traditional',
-    styleTag: '中式深瓷碗',
-    desc: '嫩白豆腐块浸润红亮麻辣红油酱汁，点缀鲜绿葱花与辣椒段。',
-    shockLevel: 2,
-    yumLevel: 5,
-    shockQuote: '看起来红彤彤的…应该不算太辣吧？',
-    yumQuote: '嘶哈——麻得嘴唇跳舞，但停不下来！',
-    defaultContainer: 'bowl',
-    defaultTopping: 'chili',
-    sauceColor: 0xa42212,
-    sauceOpacity: 0.96,
-    baseKind: 'mapo',
+    name: '麻婆豆腐',
+    icon: '🌶️',
+    price: 14,
+    base: 'mapo',
+    twist: 'classic',
+    method: 'wok',
+    container: 'bowl',
+    tradScore: 5,
+    localScore: 3,
+    verdict: '地道下饭',
+    isFusion: false,
+    cookSec: 4.2,
+    shortShock: '看着好辣',
+    shortYum: '麻香过瘾',
   },
   {
     id: 'egg_fried_rice',
-    nameZh: '蛋炒饭',
-    nameEn: 'Wok Egg Fried Rice',
-    category: 'traditional',
-    styleTag: '家常饭碗',
-    desc: '蓬松圆润米饭堆叠，表面均匀分布金黄碎蛋与翠绿葱圈，锅气十足。',
-    shockLevel: 1,
-    yumLevel: 4,
-    shockQuote: '简单一碗蛋炒饭，居然这么香？',
-    yumQuote: '粒粒分明，像外婆在灶台炒的味道！',
-    defaultContainer: 'bowl',
-    defaultTopping: 'none',
-    sauceColor: 0xe3cf9a,
-    sauceOpacity: 0.0,
-    baseKind: 'rice',
+    name: '蛋炒饭',
+    icon: '🍚',
+    price: 12,
+    base: 'rice',
+    twist: 'classic',
+    method: 'wok',
+    container: 'bowl',
+    tradScore: 5,
+    localScore: 5,
+    verdict: '国民稳胆',
+    isFusion: false,
+    cookSec: 3.6,
+    shortShock: '粒粒金黄',
+    shortYum: '真香光盘',
   },
   {
     id: 'boiled_dumplings',
-    nameZh: '手工水饺',
-    nameEn: 'Handmade Boiled Dumplings',
-    category: 'traditional',
-    styleTag: '素瓷圆盘＋醋碟',
-    desc: '6 枚带捏褶月牙形乳白水饺环状摆盘，配红油香醋蘸料小碟。',
-    shockLevel: 1,
-    yumLevel: 5,
-    shockQuote: '白白胖胖的月牙饺子！',
-    yumQuote: '皮薄馅大，蘸醋绝了！',
-    defaultContainer: 'plate',
-    defaultTopping: 'none',
-    sauceColor: 0x3b180e,
-    sauceOpacity: 0.0,
-    baseKind: 'boiled_dumpling',
+    name: '鲜肉水饺',
+    icon: '🥟',
+    price: 13,
+    base: 'dumpling',
+    twist: 'classic',
+    method: 'steam',
+    container: 'plate',
+    tradScore: 5,
+    localScore: 4,
+    verdict: '老乡最爱',
+    isFusion: false,
+    cookSec: 3.8,
+    shortShock: '手工现包',
+    shortYum: '蘸醋绝配',
   },
   {
     id: 'cheese_fried_dumplings',
-    nameZh: '芝士炸饺子',
-    nameEn: 'Melted Cheese Fried Jiaozi',
-    category: 'fusion',
-    styleTag: '海外人气邪修',
-    desc: '外皮酥脆金黄的炸饺子，豪横浇上厚实拉丝车打芝士与葱花——传统派摇头，老外抢着拍照！',
-    shockLevel: 4,
-    yumLevel: 5,
-    shockQuote: '往饺子上浇厚芝士？！老板你认真的？',
-    yumQuote: '可恶…拉丝配脆皮怎么这么上头？！',
-    defaultContainer: 'plate',
-    defaultTopping: 'cheese',
-    sauceColor: 0xc26e1d,
-    sauceOpacity: 0.0,
-    baseKind: 'fried_dumpling',
+    name: '芝士脆饺',
+    icon: '🧀',
+    price: 17,
+    base: 'dumpling',
+    twist: 'cheese',
+    method: 'fry',
+    container: 'plate',
+    tradScore: 2,
+    localScore: 5,
+    verdict: '本地人气',
+    isFusion: true,
+    cookSec: 4.2,
+    shortShock: '浇芝士?!',
+    shortYum: '拉丝真香',
   },
   {
     id: 'pineapple_mapo_tofu',
-    nameZh: '菠萝麻婆豆腐',
-    nameEn: 'Pineapple Mapo Tofu',
-    category: 'fusion',
-    styleTag: '整活反击料理',
-    desc: '在传统麻辣红油豆腐上狠狠叠加明亮金黄菠萝角，甜酸爆汁碰撞花椒麻香，意大利人与四川人同时陷入沉思。',
-    shockLevel: 5,
-    yumLevel: 4,
-    shockQuote: '等等！麻婆豆腐里那是菠萝？！我奶奶要气醒了！',
-    yumQuote: '救命…甜酸解辣，居然莫名其妙有点真香？！',
-    defaultContainer: 'bowl',
-    defaultTopping: 'pineapple',
-    sauceColor: 0xb12914,
-    sauceOpacity: 0.95,
-    baseKind: 'mapo',
+    name: '菠萝麻婆',
+    icon: '🍍',
+    price: 18,
+    base: 'mapo',
+    twist: 'pineapple',
+    method: 'wok',
+    container: 'bowl',
+    tradScore: 2,
+    localScore: 4,
+    verdict: '奇妙酸辣',
+    isFusion: true,
+    cookSec: 4.4,
+    shortShock: '放菠萝?!',
+    shortYum: '酸甜解辣',
   },
-  {
-    id: 'choco_xiaolongbao',
-    nameZh: '巧克力流心小笼包',
-    nameEn: 'Molten Chocolate Xiaolongbao',
-    category: 'fusion',
-    styleTag: '甜品界叛徒',
-    desc: '中式捏褶小笼包顶着爆浆黑巧熔岩与薄荷点缀，咬开瞬间颠覆纽约客对点心的认知。',
-    shockLevel: 5,
-    yumLevel: 5,
-    shockQuote: '小笼包里流出来的不是肉汤，是黑巧克力？！',
-    yumQuote: '热乎乎的爆浆可可！立刻发视频上热搜！',
-    defaultContainer: 'slate',
-    defaultTopping: 'none',
-    sauceColor: 0x3b1e14,
-    sauceOpacity: 0.0,
-    baseKind: 'choco_bao',
-  },
-  {
-    id: 'icecream_mantou',
-    nameZh: '冰激凌炸馒头配辣焦糖',
-    nameEn: 'Ice Cream Fried Mantou w/ Chili Caramel',
-    category: 'fusion',
-    styleTag: '冰火整活王',
-    desc: '滚烫金黄炸馒头顶着一大球香草冰激凌，再偷偷淋一圈微辣焦糖老干妈酱——冰火两重天！',
-    shockLevel: 5,
-    yumLevel: 5,
-    shockQuote: '炸馒头夹冰激凌还淋辣椒焦糖？！这是黑暗料理吧！',
-    yumQuote: '冰火甜辣三重暴击……老板，打包两份带走！',
-    defaultContainer: 'slate',
-    defaultTopping: 'none',
-    sauceColor: 0xc2541c,
-    sauceOpacity: 0.0,
-    baseKind: 'icecream_mantou',
-  },
+];
+
+// Deterministic rule-based evaluator for any Base x Twist x Method combination!
+export function evaluateFusionRecipe(base: BaseKind, twist: TwistKind, method: MethodKind): RecipeDef {
+  // Check known iconic recipes first
+  const exact = STARTER_RECIPES.find((r) => r.base === base && r.twist === twist && r.method === method);
+  if (exact) return exact;
+
+  const baseInfo = FUSION_BASES.find((b) => b.id === base)!;
+  const twistInfo = FUSION_TWISTS.find((t) => t.id === twist)!;
+
+  let container: ContainerType = 'plate';
+  if (base === 'mapo' || base === 'rice') container = 'bowl';
+  else if (base === 'bao' && method === 'steam') container = 'bamboo';
+  else if (twist === 'choco' || twist === 'icecream') container = 'slate';
+
+  let trad = twist === 'classic' ? 5 : 2;
+  let local = 3;
+  let price = 14;
+  let verdict = '街区新品';
+  let isDark = false;
+  let shortShock = '这搭配?!';
+  let shortYum = '意外不错';
+  let name =
+    twist === 'classic'
+      ? `${method === 'fry' ? '香煎' : method === 'steam' ? '清蒸' : '爆炒'}${baseInfo.label}`
+      : `${twistInfo.label.slice(0, 2)}${method === 'fry' ? '炸' : method === 'steam' ? '蒸' : ''}${baseInfo.label}`;
+
+  // Flavor affinity rules (natural culinary logic!)
+  if (base === 'bao' && twist === 'choco' && method === 'steam') {
+    name = '黑巧小笼包';
+    trad = 1;
+    local = 5;
+    price = 19;
+    verdict = '甜点爆款';
+    shortShock: '巧克力馅?!';
+    shortYum: '热乎流心!';
+  } else if (base === 'mantou' && twist === 'icecream' && method === 'fry') {
+    name = '冰火炸馒头';
+    trad = 2;
+    local = 5;
+    price = 18;
+    verdict = '镇店黑马';
+    shortShock: '配冰激凌?!';
+    shortYum: '外脆里冰!';
+  } else if (base === 'rice' && twist === 'bacon' && method === 'wok') {
+    name = '培根枫糖炒饭';
+    trad = 2;
+    local = 5;
+    price = 18;
+    verdict = '美式下饭';
+    shortShock: '咸甜炒饭?';
+    shortYum: '焦香上头!';
+  } else if (base === 'kung_pao' && twist === 'pineapple' && method === 'wok') {
+    name = '菠萝宫保鸡';
+    trad = 3;
+    local = 5;
+    price = 19;
+    verdict = '酸甜人气';
+    shortShock: '加菠萝块?';
+    shortYum: '老外最爱!';
+  } else if (base === 'rice' && twist === 'cheese' && method === 'wok') {
+    name = '芝士焗炒饭';
+    trad = 2;
+    local = 5;
+    price = 17;
+    verdict = '浓郁拉丝';
+    shortShock: '炒饭拉丝?';
+    shortYum: '奶香浓郁!';
+  } else if (base === 'mantou' && twist === 'bacon' && method === 'fry') {
+    name = '培根炸馒头';
+    trad = 2;
+    local = 5;
+    price = 16;
+    verdict = '酥脆解馋';
+    shortShock: '中式汉堡?';
+    shortYum: '酥到掉渣!';
+  } else if (
+    (base === 'mapo' && (twist === 'choco' || twist === 'icecream')) ||
+    (base === 'kung_pao' && (twist === 'choco' || twist === 'icecream')) ||
+    (twist === 'icecream' && method === 'steam') ||
+    (base === 'rice' && twist === 'choco')
+  ) {
+    // Genuine culinary disaster — funny, honest reaction!
+    trad = 1;
+    local = 2;
+    price = 15;
+    verdict = '怪味实验';
+    isDark = true;
+    shortShock: '认真的吗?!';
+    shortYum: '有点离谱…';
+  } else {
+    // Solid creative mashup
+    local = twist === 'cheese' || twist === 'bacon' || twist === 'pineapple' ? 4 : 3;
+    if (method === 'fry' && (base === 'dumpling' || base === 'mantou')) local = Math.min(5, local + 1);
+    if (method === 'wok' && (base === 'rice' || base === 'kung_pao' || base === 'mapo')) trad = Math.min(5, trad + 1);
+    price = 14 + local;
+    verdict = local >= 4 ? '创意好评' : '小众尝鲜';
+  }
+
+  return {
+    id: `custom_${base}_${twist}_${method}`,
+    name,
+    icon: twist === 'classic' ? baseInfo.icon : twistInfo.icon,
+    price,
+    base,
+    twist,
+    method,
+    container,
+    tradScore: trad,
+    localScore: local,
+    verdict,
+    isFusion: twist !== 'classic',
+    isDarkCuisine: isDark,
+    cookSec: 4.0 + (method === 'wok' ? 0.4 : 0),
+    shortShock,
+    shortYum,
+  };
+}
+
+// Legacy catalog export so dish viewer & verification tools stay 100% compatible
+export const DISH_CATALOG: RecipeDef[] = [
+  ...STARTER_RECIPES,
+  evaluateFusionRecipe('bao', 'choco', 'steam'),
+  evaluateFusionRecipe('mantou', 'icecream', 'fry'),
 ];
 
 function seeded(seed: number) {
@@ -187,19 +291,130 @@ function seeded(seed: number) {
   };
 }
 
+function createFriedRiceTexture(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#efe2be';
+  ctx.fillRect(0, 0, 256, 256);
+
+  const b = document.createElement('canvas');
+  b.width = 256;
+  b.height = 256;
+  const bctx = b.getContext('2d')!;
+  bctx.fillStyle = '#707070';
+  bctx.fillRect(0, 0, 256, 256);
+
+  const rand = seeded(4099);
+  // Individual plump rice grains!
+  for (let i = 0; i < 650; i++) {
+    const x = rand() * 256;
+    const y = rand() * 256;
+    const ang = rand() * Math.PI * 2;
+    const shade = Math.floor(234 + rand() * 20);
+    const gold = rand() > 0.65;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang);
+    ctx.fillStyle = gold ? '#f4cd58' : `rgb(${shade}, ${shade - 10}, ${shade - 32})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 5.2, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    bctx.save();
+    bctx.translate(x, y);
+    bctx.rotate(ang);
+    bctx.fillStyle = '#d8d8d8';
+    bctx.beginPath();
+    bctx.ellipse(0, 0, 4.8, 2.2, 0, 0, Math.PI * 2);
+    bctx.fill();
+    bctx.restore();
+  }
+  // Tiny vibrant green peas, diced ham, and scallion flecks
+  for (let i = 0; i < 65; i++) {
+    const x = rand() * 256;
+    const y = rand() * 256;
+    const pick = i % 3;
+    ctx.fillStyle = pick === 0 ? '#4e9139' : pick === 1 ? '#d46c56' : '#f2c230';
+    ctx.beginPath();
+    ctx.arc(x, y, pick === 2 ? 4.5 : 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.needsUpdate = true;
+  const bump = new THREE.CanvasTexture(b);
+  bump.needsUpdate = true;
+  return { map, bump };
+}
+
 export class DishComposer {
   private assets: AssetBank;
-  private vinegarDipMat: THREE.MeshStandardMaterial;
-  private chiliOilMat: THREE.MeshStandardMaterial;
-  private honeyGlazeMat: THREE.MeshStandardMaterial;
-  private caramelChiliMat: THREE.MeshStandardMaterial;
+  private vinegarDipMat: THREE.MeshPhysicalMaterial;
+  private chiliOilMat: THREE.MeshPhysicalMaterial;
+  private kungPaoGlazeMat: THREE.MeshPhysicalMaterial;
+  private honeyGlazeMat: THREE.MeshPhysicalMaterial;
+  private caramelChiliMat: THREE.MeshPhysicalMaterial;
+  private cheeseGlossMat: THREE.MeshPhysicalMaterial;
+  private chocoGlossMat: THREE.MeshPhysicalMaterial;
+  private friedRiceMat: THREE.MeshStandardMaterial;
 
   constructor(assets: AssetBank) {
     this.assets = assets;
-    this.vinegarDipMat = new THREE.MeshStandardMaterial({ color: 0x3a140d, roughness: 0.12, metalness: 0.05 });
-    this.chiliOilMat = new THREE.MeshStandardMaterial({ color: 0xb82412, roughness: 0.14, metalness: 0.06 });
-    this.honeyGlazeMat = new THREE.MeshStandardMaterial({ color: 0xd98a22, roughness: 0.16, metalness: 0.04 });
-    this.caramelChiliMat = new THREE.MeshStandardMaterial({ color: 0xb84618, roughness: 0.14, metalness: 0.06 });
+    this.vinegarDipMat = new THREE.MeshPhysicalMaterial({
+      color: 0x38120a,
+      roughness: 0.12,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+    });
+    this.chiliOilMat = new THREE.MeshPhysicalMaterial({
+      color: 0xa61e0d,
+      roughness: 0.14,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.10,
+      reflectivity: 0.9,
+    });
+    this.kungPaoGlazeMat = new THREE.MeshPhysicalMaterial({
+      color: 0x7a2b10,
+      roughness: 0.18,
+      clearcoat: 0.95,
+      clearcoatRoughness: 0.14,
+    });
+    this.honeyGlazeMat = new THREE.MeshPhysicalMaterial({
+      color: 0xd9841e,
+      roughness: 0.16,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.12,
+    });
+    this.caramelChiliMat = new THREE.MeshPhysicalMaterial({
+      color: 0xb23e14,
+      roughness: 0.14,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.10,
+    });
+    this.cheeseGlossMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf4b62a,
+      roughness: 0.22,
+      clearcoat: 0.82,
+      clearcoatRoughness: 0.18,
+    });
+    this.chocoGlossMat = new THREE.MeshPhysicalMaterial({
+      color: 0x33160d,
+      roughness: 0.14,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.10,
+    });
+
+    const frTex = createFriedRiceTexture();
+    this.friedRiceMat = new THREE.MeshStandardMaterial({
+      map: frTex.map,
+      bumpMap: frTex.bump,
+      bumpScale: 0.008,
+      roughness: 0.42,
+    });
   }
 
   private clonePart(key: string): THREE.Object3D {
@@ -217,61 +432,96 @@ export class DishComposer {
     return c;
   }
 
+  private overrideMat(obj: THREE.Object3D, mat: THREE.Material) {
+    obj.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        (o as THREE.Mesh).material = mat;
+      }
+    });
+  }
+
   public compose(
     dishId: DishId,
-    overrides?: { container?: ContainerType; topping?: ToppingType }
+    overrides?: { container?: ContainerType; topping?: ToppingType; recipe?: RecipeDef }
   ): THREE.Group {
-    const spec = DISH_CATALOG.find((d) => d.id === dishId) ?? DISH_CATALOG[0];
-    const container = overrides?.container ?? spec.defaultContainer;
-    const topping = overrides?.topping ?? spec.defaultTopping;
-    const rand = seeded(dishId.length * 97 + container.length * 13 + topping.length * 7);
+    const recipe =
+      overrides?.recipe ??
+      DISH_CATALOG.find((d) => d.id === dishId) ??
+      STARTER_RECIPES[0];
+    return this.composeRecipe(recipe, overrides?.container, overrides?.topping);
+  }
+
+  public composeRecipe(
+    recipe: RecipeDef,
+    containerOverride?: ContainerType,
+    toppingOverride?: ToppingType
+  ): THREE.Group {
+    const container = containerOverride ?? recipe.container;
+    const twist: TwistKind =
+      toppingOverride && toppingOverride !== 'none'
+        ? (toppingOverride === 'chili' ? 'classic' : toppingOverride)
+        : recipe.twist;
+    const extraChili = toppingOverride === 'chili';
+
+    const seedNum =
+      recipe.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) * 31 +
+      container.length * 13 +
+      twist.length * 7;
+    const rand = seeded(seedNum);
 
     const group = new THREE.Group();
-    group.name = `Dish_${dishId}`;
+    group.name = `Dish_${recipe.id}`;
 
-    // 1. Container Layer
+    // 1. Container Layer (Blue-rim plate, Red-rim bowl, Slate platter, or Mini Bamboo Steamer!)
     let baseY = 0.015;
     let spreadR = 0.068;
     if (container === 'bowl') {
       group.add(this.clonePart('bowl_ceramic'));
       baseY = 0.036;
-      spreadR = 0.058;
+      spreadR = 0.056;
     } else if (container === 'slate') {
       group.add(this.clonePart('plate_slate'));
       baseY = 0.016;
       spreadR = 0.072;
+    } else if (container === 'bamboo') {
+      group.add(this.clonePart('plate_bamboo'));
+      baseY = 0.017;
+      spreadR = 0.058;
     } else {
       group.add(this.clonePart('plate_ceramic'));
       baseY = 0.014;
       spreadR = 0.070;
     }
 
-    // 2. Sauce Puddle Layer
-    if (spec.sauceOpacity > 0 || topping === 'chili') {
-      const sColor = topping === 'chili' ? 0xb52211 : spec.sauceColor;
-      const sauceMat = new THREE.MeshStandardMaterial({ color: sColor, roughness: 0.15, metalness: 0.06 });
-      const puddleR = container === 'bowl' ? 0.074 : 0.076;
-      const puddle = new THREE.Mesh(new THREE.CylinderGeometry(puddleR, puddleR * 0.92, 0.006, 22), sauceMat);
-      puddle.position.y = baseY + (container === 'bowl' ? 0.014 : 0.002);
+    // 2. Glossy Clearcoat Sauce Pool Layer
+    if (recipe.base === 'mapo' || recipe.base === 'kung_pao' || extraChili) {
+      const sMat =
+        recipe.base === 'mapo' || extraChili ? this.chiliOilMat : this.kungPaoGlazeMat;
+      const puddleR = container === 'bowl' ? 0.075 : 0.078;
+      const puddle = new THREE.Mesh(
+        new THREE.CylinderGeometry(puddleR, puddleR * 0.92, 0.006, 24),
+        sMat
+      );
+      puddle.position.y = baseY + (container === 'bowl' ? 0.015 : 0.002);
       group.add(puddle);
     }
 
-    // 3. Core Dish Ingredient Layer
-    if (spec.baseKind === 'kung_pao') {
+    // 3. Sculpted Core Dish Base
+    if (recipe.base === 'kung_pao') {
       for (let i = 0; i < 16; i++) {
         const a = rand() * Math.PI * 2;
         const r = Math.sqrt(rand()) * spreadR * 0.85;
         const p = this.clonePart('chicken_chunk');
-        p.position.set(Math.cos(a) * r, baseY + 0.006 + (1 - r / spreadR) * 0.020, Math.sin(a) * r);
+        p.position.set(Math.cos(a) * r, baseY + 0.006 + (1 - r / spreadR) * 0.022, Math.sin(a) * r);
         p.rotation.set((rand() - 0.5) * 0.7, rand() * Math.PI * 2, (rand() - 0.5) * 0.7);
-        p.scale.setScalar(0.95 + rand() * 0.35);
+        p.scale.setScalar(1.0 + rand() * 0.35);
         group.add(p);
       }
-      for (let i = 0; i < 11; i++) {
+      for (let i = 0; i < 12; i++) {
         const a = rand() * Math.PI * 2;
-        const r = Math.sqrt(rand()) * spreadR * 0.9;
+        const r = Math.sqrt(rand()) * spreadR * 0.90;
         const n = this.clonePart('peanut_piece');
-        n.position.set(Math.cos(a) * r, baseY + 0.016 + (1 - r / spreadR) * 0.018, Math.sin(a) * r);
+        n.position.set(Math.cos(a) * r, baseY + 0.017 + (1 - r / spreadR) * 0.018, Math.sin(a) * r);
         n.rotation.set(rand(), rand() * 6, rand());
         group.add(n);
       }
@@ -283,40 +533,43 @@ export class DishComposer {
         ch.rotation.set(0.2, rand() * Math.PI * 2, 0.2);
         group.add(ch);
       }
-      this.scatterPart(group, 'scallion_ring', 9, baseY + 0.029, spreadR * 0.68, rand);
-    } else if (spec.baseKind === 'mapo') {
+      this.scatterPart(group, 'scallion_ring', 11, baseY + 0.030, spreadR * 0.68, rand);
+    } else if (recipe.base === 'mapo') {
       for (let i = 0; i < 14; i++) {
         const a = (i / 14) * Math.PI * 2 + rand() * 0.35;
         const r = i < 4 ? 0.016 : 0.036 + rand() * 0.024;
         const tf = this.clonePart('tofu_cube');
         tf.position.set(Math.cos(a) * r, baseY + 0.013 + (i < 4 ? 0.010 : 0.002), Math.sin(a) * r);
-        tf.rotation.set((rand() - 0.5) * 0.35, rand() * Math.PI, (rand() - 0.5) * 0.35);
-        tf.scale.setScalar(0.9 + rand() * 0.25);
+        tf.rotation.set((rand() - 0.5) * 0.32, rand() * Math.PI, (rand() - 0.5) * 0.32);
+        tf.scale.setScalar(0.92 + rand() * 0.24);
         group.add(tf);
       }
+      // Savory spiced pork mince crumbles scattered over tofu & chili oil!
+      this.scatterPart(group, 'mince_bit', 16, baseY + 0.025, 0.056, rand);
       for (let i = 0; i < 5; i++) {
         const a = rand() * Math.PI * 2;
         const r = rand() * 0.048;
         const ch = this.clonePart('chili_piece');
-        ch.position.set(Math.cos(a) * r, baseY + 0.028, Math.sin(a) * r);
+        ch.position.set(Math.cos(a) * r, baseY + 0.029, Math.sin(a) * r);
         ch.rotation.y = rand() * Math.PI * 2;
-        ch.scale.setScalar(0.8);
+        ch.scale.setScalar(0.85);
         group.add(ch);
       }
-      this.scatterPart(group, 'scallion_ring', 12, baseY + 0.032, 0.052, rand);
-    } else if (spec.baseKind === 'rice') {
+      this.scatterPart(group, 'scallion_ring', 14, baseY + 0.033, 0.052, rand);
+    } else if (recipe.base === 'rice') {
       const mound = this.clonePart('rice_mound');
+      this.overrideMat(mound, this.friedRiceMat);
       mound.position.y = baseY + (container === 'bowl' ? 0.006 : 0.0);
-      mound.scale.setScalar(container === 'bowl' ? 1.05 : 1.12);
+      mound.scale.setScalar(container === 'bowl' ? 1.06 : 1.14);
       group.add(mound);
-      for (let i = 0; i < 18; i++) {
-        const phi = rand() * Math.PI * 0.44;
+      for (let i = 0; i < 16; i++) {
+        const phi = rand() * Math.PI * 0.42;
         const theta = rand() * Math.PI * 2;
         const rad = 0.068;
         const eg = this.clonePart('egg_bit');
         eg.position.set(
           Math.sin(phi) * Math.cos(theta) * rad,
-          baseY + 0.010 + Math.cos(phi) * 0.052,
+          baseY + 0.012 + Math.cos(phi) * 0.052,
           Math.sin(phi) * Math.sin(theta) * rad
         );
         eg.rotation.set(rand(), rand() * 6, rand());
@@ -329,28 +582,29 @@ export class DishComposer {
         const sc = this.clonePart('scallion_ring');
         sc.position.set(
           Math.sin(phi) * Math.cos(theta) * rad,
-          baseY + 0.012 + Math.cos(phi) * 0.053,
+          baseY + 0.014 + Math.cos(phi) * 0.053,
           Math.sin(phi) * Math.sin(theta) * rad
         );
         sc.rotation.set((rand() - 0.5) * 0.5, rand() * 6, (rand() - 0.5) * 0.5);
         group.add(sc);
       }
-    } else if (spec.baseKind === 'boiled_dumpling' || spec.baseKind === 'fried_dumpling') {
-      const partKey = spec.baseKind === 'boiled_dumpling' ? 'dumpling_boiled' : 'dumpling_fried';
+    } else if (recipe.base === 'dumpling') {
+      const isFried = recipe.method === 'fry' || recipe.method === 'wok';
+      const partKey = isFried ? 'dumpling_fried' : 'dumpling_boiled';
       const count = 6;
-      const ringR = container === 'bowl' ? 0.042 : 0.062;
+      const ringR = container === 'bowl' || container === 'bamboo' ? 0.046 : 0.070;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2 + 0.25;
         const d = this.clonePart(partKey);
         d.position.set(Math.cos(a) * ringR, baseY + 0.004, Math.sin(a) * ringR);
-        d.rotation.set(0.10, -a + Math.PI / 2, 0);
-        d.scale.setScalar(1.08);
+        d.rotation.set(0.14, -a + Math.PI / 2, 0);
+        d.scale.setScalar(1.12);
         group.add(d);
       }
-      if (spec.baseKind === 'boiled_dumpling' && topping !== 'cheese') {
+      if (!isFried && twist === 'classic') {
         const saucer = new THREE.Mesh(
           new THREE.CylinderGeometry(0.024, 0.018, 0.012, 16),
-          new THREE.MeshStandardMaterial({ color: 0xf4efe5, roughness: 0.22 })
+          new THREE.MeshStandardMaterial({ color: 0xf4efe5, roughness: 0.20 })
         );
         saucer.position.y = baseY + 0.008;
         group.add(saucer);
@@ -360,86 +614,121 @@ export class DishComposer {
       } else {
         const centerD = this.clonePart(partKey);
         centerD.position.set(0, baseY + 0.012, 0);
-        centerD.rotation.set(0.15, 0.5, 0.08);
-        centerD.scale.setScalar(1.06);
+        centerD.rotation.set(0.12, 0.5, 0.06);
+        centerD.scale.setScalar(1.08);
         group.add(centerD);
       }
-    } else if (spec.baseKind === 'choco_bao') {
-      // 5 Pleated Xiaolongbao buns with glossy molten dark chocolate oozing out the top!
+    } else if (recipe.base === 'bao') {
       const positions = [
         [0, 0],
-        [-0.056, -0.026],
-        [0.056, -0.026],
-        [-0.048, 0.036],
-        [0.048, 0.036],
+        [-0.052, -0.024],
+        [0.052, -0.024],
+        [-0.044, 0.036],
+        [0.044, 0.036],
       ];
       positions.forEach(([bx, bz], i) => {
         const bun = this.clonePart('bao_bun');
         bun.position.set(bx, baseY, bz);
-        bun.scale.setScalar(1.12);
+        bun.scale.setScalar(1.08);
         group.add(bun);
-
-        const choco = this.clonePart('choco_drop');
-        choco.position.set(bx, baseY + 0.034, bz);
-        choco.scale.set(1.15, 1.0, 1.15);
-        group.add(choco);
-        if (i === 0) {
-          // Tiny mint/scallion green leaf pop on center bao!
-          const leaf = this.clonePart('scallion_ring');
-          leaf.position.set(bx + 0.008, baseY + 0.044, bz);
-          leaf.scale.setScalar(1.4);
-          group.add(leaf);
+        if (twist === 'choco') {
+          const choco = this.clonePart('choco_drop');
+          this.overrideMat(choco, this.chocoGlossMat);
+          choco.position.set(bx, baseY + 0.036, bz);
+          choco.scale.set(1.12, 1.0, 1.12);
+          group.add(choco);
+          if (i === 0) {
+            const leaf = this.clonePart('scallion_ring');
+            leaf.position.set(bx + 0.008, baseY + 0.046, bz);
+            leaf.scale.setScalar(1.3);
+            group.add(leaf);
+          }
         }
       });
-    } else if (spec.baseKind === 'icecream_mantou') {
-      // 2 Golden crispy fried mantou buns topped with creamy vanilla ice cream scoops & glossy spicy caramel!
-      for (const mx of [-0.048, 0.048]) {
+    } else if (recipe.base === 'mantou') {
+      for (const mx of [-0.046, 0.046]) {
         const bun = this.clonePart('mantou_bun');
         bun.position.set(mx, baseY, 0);
         bun.rotation.y = mx < 0 ? 0.14 : -0.16;
         group.add(bun);
-
-        const scoop = this.clonePart('icecream_scoop');
-        scoop.position.set(mx, baseY + 0.036, 0);
-        scoop.scale.setScalar(0.95);
-        group.add(scoop);
-
-        // Glossy spicy-caramel ring drizzle over ice cream!
-        const drizzle = new THREE.Mesh(new THREE.TorusGeometry(0.019, 0.0038, 8, 18), this.caramelChiliMat);
-        drizzle.rotation.x = Math.PI / 2;
-        drizzle.position.set(mx, baseY + 0.068, 0);
-        group.add(drizzle);
-
-        const chili = this.clonePart('chili_piece');
-        chili.position.set(mx + 0.005, baseY + 0.084, 0.003);
-        chili.scale.setScalar(0.75);
-        group.add(chili);
       }
     }
 
-    // 4. Specialty Creative Topping Layer
-    const topY = baseY + (spec.baseKind === 'rice' ? 0.048 : spec.baseKind === 'icecream_mantou' ? 0.056 : 0.024);
-    if (topping === 'cheese') {
+    // 4. Fusion Twist / Garnish Layer (Works on ANY Base!)
+    const topY =
+      baseY +
+      (recipe.base === 'rice'
+        ? 0.048
+        : recipe.base === 'mantou'
+        ? 0.040
+        : recipe.base === 'bao'
+        ? 0.038
+        : 0.024);
+
+    if (twist === 'cheese') {
       const melt = this.clonePart('cheese_melt');
-      melt.position.set(0, topY - 0.001, 0);
-      melt.scale.set(0.84, 0.62, 0.84);
+      this.overrideMat(melt, this.cheeseGlossMat);
+      melt.position.set(0, topY - 0.005, 0);
+      melt.scale.set(0.62, 0.62, 0.62);
       group.add(melt);
-      const drizzle = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.0032, 8, 22), this.honeyGlazeMat);
+      const drizzle = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.0042, 8, 24), this.cheeseGlossMat);
       drizzle.rotation.x = Math.PI / 2;
-      drizzle.position.y = topY + 0.008;
+      drizzle.position.y = topY + 0.004;
       group.add(drizzle);
-      this.scatterPart(group, 'scallion_ring', 7, topY + 0.011, 0.046, rand);
-    } else if (topping === 'pineapple') {
+      this.scatterPart(group, 'scallion_ring', 9, topY + 0.011, 0.052, rand);
+    } else if (twist === 'pineapple') {
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + 0.3;
         const r = i === 0 ? 0.008 : 0.038 + rand() * 0.014;
         const pin = this.clonePart('pineapple_chunk');
-        pin.position.set(Math.cos(a) * r, topY + 0.005 + (i === 0 ? 0.007 : 0), Math.sin(a) * r);
-        pin.rotation.set((rand() - 0.5) * 0.5, a + 0.6, (rand() - 0.5) * 0.4);
-        pin.scale.setScalar(1.15);
+        pin.position.set(Math.cos(a) * r, topY + 0.004 + (i === 0 ? 0.007 : 0), Math.sin(a) * r);
+        pin.rotation.set((rand() - 0.5) * 0.45, a + 0.6, (rand() - 0.5) * 0.35);
+        pin.scale.setScalar(1.12);
         group.add(pin);
       }
-    } else if (topping === 'chili') {
+    } else if (twist === 'choco' && recipe.base !== 'bao') {
+      for (let i = 0; i < 3; i++) {
+        const ch = this.clonePart('choco_drop');
+        this.overrideMat(ch, this.chocoGlossMat);
+        const a = (i / 3) * Math.PI * 2;
+        ch.position.set(Math.cos(a) * 0.028, topY + 0.004, Math.sin(a) * 0.028);
+        ch.scale.set(1.5, 1.1, 1.5);
+        group.add(ch);
+      }
+    } else if (twist === 'icecream') {
+      const xs = recipe.base === 'mantou' ? [-0.046, 0.046] : [0];
+      for (const mx of xs) {
+        const scoop = this.clonePart('icecream_scoop');
+        scoop.position.set(mx, topY - 0.002, 0);
+        scoop.scale.setScalar(recipe.base === 'mantou' ? 0.96 : 1.12);
+        group.add(scoop);
+
+        const drizzle = new THREE.Mesh(new THREE.TorusGeometry(0.020, 0.0038, 8, 18), this.caramelChiliMat);
+        drizzle.rotation.x = Math.PI / 2;
+        drizzle.position.set(mx, topY + 0.034, 0);
+        group.add(drizzle);
+
+        const chili = this.clonePart('chili_piece');
+        chili.position.set(mx + 0.006, topY + 0.048, 0.004);
+        chili.scale.setScalar(0.75);
+        group.add(chili);
+      }
+    } else if (twist === 'bacon') {
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.4;
+        const bc = this.clonePart('bacon_strip');
+        bc.position.set(Math.cos(a) * 0.024, topY + 0.004 + (i % 2) * 0.004, Math.sin(a) * 0.024);
+        bc.rotation.set(0.15, a + 0.8, 0.08);
+        group.add(bc);
+      }
+      const maple = new THREE.Mesh(new THREE.TorusGeometry(0.030, 0.003, 8, 20), this.honeyGlazeMat);
+      maple.rotation.x = Math.PI / 2;
+      maple.position.y = topY + 0.012;
+      group.add(maple);
+      this.scatterPart(group, 'scallion_ring', 6, topY + 0.013, 0.042, rand);
+    }
+
+    if (extraChili) {
       for (let i = 0; i < 4; i++) {
         const a = rand() * Math.PI * 2;
         const r = 0.015 + rand() * 0.035;
@@ -465,10 +754,6 @@ export class DishComposer {
         const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
         const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
         g.applyMatrix4(mesh.matrixWorld);
-        const keep = new Set(['position', 'normal']);
-        for (const attr of Object.keys(g.attributes)) {
-          if (!keep.has(attr)) g.deleteAttribute(attr);
-        }
         if (!g.attributes.normal) g.computeVertexNormals();
         const arr = buckets.get(mat) ?? [];
         arr.push(g);
@@ -478,22 +763,31 @@ export class DishComposer {
     const merged = new THREE.Group();
     merged.name = group.name;
     for (const [mat, geos] of buckets.entries()) {
+      const hasUv = geos.every((g) => Boolean(g.attributes.uv));
       let totalVerts = 0;
       for (const g of geos) totalVerts += g.attributes.position.count;
       const pos = new Float32Array(totalVerts * 3);
       const nor = new Float32Array(totalVerts * 3);
-      let off = 0;
+      const uvs = hasUv ? new Float32Array(totalVerts * 2) : null;
+      let off3 = 0;
+      let off2 = 0;
       for (const g of geos) {
         const p = g.attributes.position.array as Float32Array;
         const n = g.attributes.normal.array as Float32Array;
-        pos.set(p, off);
-        nor.set(n, off);
-        off += p.length;
+        pos.set(p, off3);
+        nor.set(n, off3);
+        off3 += p.length;
+        if (uvs && g.attributes.uv) {
+          const u = g.attributes.uv.array as Float32Array;
+          uvs.set(u, off2);
+          off2 += u.length;
+        }
         g.dispose();
       }
       const outGeo = new THREE.BufferGeometry();
       outGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       outGeo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      if (uvs) outGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       const m = new THREE.Mesh(outGeo, mat);
       m.castShadow = true;
       m.receiveShadow = true;
