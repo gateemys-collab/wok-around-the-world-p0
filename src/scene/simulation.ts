@@ -33,14 +33,81 @@ interface BoneEntry {
 interface SkinnedRig {
   root: THREE.Object3D;
   bones: Record<string, BoneEntry>;
+  contactShadow: THREE.Mesh;
   curHipsDrop: number;
 }
 
 const _tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 const _tmpQuat = new THREE.Quaternion();
 
+let _clayBumpTex: THREE.CanvasTexture | null = null;
+function getClayBumpTexture(): THREE.CanvasTexture {
+  if (_clayBumpTex) return _clayBumpTex;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(256, 256);
+  const d = img.data;
+  // Deterministic subtle handcrafted polymer-clay & wool micro-grain
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < d.length; i += 4) {
+    const px = (i / 4) % 256;
+    const py = Math.floor(i / 4 / 256);
+    const wave = Math.sin(px * 0.22) * Math.cos(py * 0.22) * 14;
+    const grain = (rand() - 0.5) * 44;
+    const v = Math.max(0, Math.min(255, Math.round(128 + wave + grain)));
+    d[i] = v;
+    d[i + 1] = v;
+    d[i + 2] = v;
+    d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.needsUpdate = true;
+  _clayBumpTex = tex;
+  return tex;
+}
+
+let _contactShadowMat: THREE.MeshBasicMaterial | null = null;
+function getContactShadowMaterial(): THREE.MeshBasicMaterial {
+  if (_contactShadowMat) return _contactShadowMat;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+  g.addColorStop(0.0, 'rgba(34, 24, 16, 0.50)');
+  g.addColorStop(0.48, 'rgba(34, 24, 16, 0.26)');
+  g.addColorStop(0.82, 'rgba(34, 24, 16, 0.08)');
+  g.addColorStop(1.0, 'rgba(34, 24, 16, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  _contactShadowMat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  return _contactShadowMat;
+}
+
+const _contactShadowGeo = new THREE.PlaneGeometry(1, 1);
+
 function extractSkinnedRig(model: THREE.Object3D): SkinnedRig {
   const bones: Record<string, BoneEntry> = {};
+  const clayBump = getClayBumpTexture();
+
   model.traverse((o) => {
     if ((o as THREE.Bone).isBone) {
       const b = o as THREE.Bone;
@@ -54,13 +121,43 @@ function extractSkinnedRig(model: THREE.Object3D): SkinnedRig {
       };
     }
     if ((o as THREE.Mesh).isMesh) {
-      o.castShadow = true;
-      o.receiveShadow = true;
+      const mesh = o as THREE.Mesh;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       // Avoid frustum culling flicker on animated SkinnedMeshes
-      o.frustumCulled = false;
+      mesh.frustumCulled = false;
+
+      // Apply subtle stop-motion clay / textile micro-grain shading to character materials
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      mats.forEach((m) => {
+        if (!m || m.name.startsWith('mat_face')) return;
+        const sm = m as THREE.MeshStandardMaterial;
+        if (sm.isMeshStandardMaterial && !sm.userData._clayEnhanced) {
+          sm.userData._clayEnhanced = true;
+          const isShoeOrLeather = /shoe|sole|leather|boot|glasses|strap/i.test(sm.name);
+          const isSkin = /skin/i.test(sm.name);
+          sm.bumpMap = clayBump;
+          sm.bumpScale = isSkin ? 0.0022 : isShoeOrLeather ? 0.0028 : 0.0042;
+          sm.envMapIntensity = isShoeOrLeather ? 0.95 : 0.65;
+          // Soften overly stark white chef coat/shirt so clay folds stay rich under daylight
+          if (sm.color.r > 0.92 && sm.color.g > 0.92 && sm.color.b > 0.92) {
+            sm.color.setRGB(0.92, 0.89, 0.84);
+          }
+          sm.needsUpdate = true;
+        }
+      });
     }
   });
-  return { root: model, bones, curHipsDrop: 0 };
+
+  // Soft radial floor contact AO shadow beneath character feet so shoes feel firmly planted!
+  const contactShadow = new THREE.Mesh(_contactShadowGeo, getContactShadowMaterial());
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.set(0, 0.006, 0.02);
+  contactShadow.scale.set(0.56, 0.44, 1);
+  contactShadow.renderOrder = 2;
+  model.add(contactShadow);
+
+  return { root: model, bones, contactShadow, curHipsDrop: 0 };
 }
 
 function setBoneDelta(
@@ -89,6 +186,12 @@ type PoseMode = 'idle' | 'walk' | 'sit_eat' | 'sit_shock' | 'sit_yum' | 'cook' |
 function applySkinnedPose(rig: SkinnedRig, mode: PoseMode, phase: number, dt: number) {
   const lerp = Math.min(1, dt * 11);
   const B = rig.bones;
+
+  // Keep floor contact shadow smoothly anchored under shoes whether standing or seated!
+  const isSeated = mode === 'sit_eat' || mode === 'sit_shock' || mode === 'sit_yum';
+  rig.contactShadow.position.z = THREE.MathUtils.lerp(rig.contactShadow.position.z, isSeated ? 0.24 : 0.02, lerp);
+  rig.contactShadow.scale.x = THREE.MathUtils.lerp(rig.contactShadow.scale.x, isSeated ? 0.44 : 0.56, lerp);
+  rig.contactShadow.scale.y = THREE.MathUtils.lerp(rig.contactShadow.scale.y, isSeated ? 0.34 : 0.44, lerp);
 
   let hipsDrop = 0;
   let spineX = 0, spineY = 0, spineZ = 0;

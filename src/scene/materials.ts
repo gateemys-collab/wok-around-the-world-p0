@@ -14,6 +14,7 @@ export interface MaterialBank {
   sidewalkConcrete: THREE.MeshStandardMaterial;
   asphaltRoad: THREE.MeshStandardMaterial;
   stainlessSteel: THREE.MeshStandardMaterial;
+  darkSteel: THREE.MeshStandardMaterial;
   woodTableOak: THREE.MeshStandardMaterial;
   woodTableWalnut: THREE.MeshStandardMaterial;
   wainscotWood: THREE.MeshStandardMaterial;
@@ -38,6 +39,13 @@ export interface MaterialBank {
   wallMenuMat: THREE.MeshStandardMaterial;
   artFramePrint1: THREE.MeshStandardMaterial;
   artFramePrint2: THREE.MeshStandardMaterial;
+  nycGradeAMat: THREE.MeshStandardMaterial;
+  calendarMat: THREE.MeshStandardMaterial;
+  plaqueMat: THREE.MeshStandardMaterial;
+  clockFaceMat: THREE.MeshStandardMaterial;
+  fridgeNotesMat: THREE.MeshStandardMaterial;
+  doormatMat: THREE.MeshStandardMaterial;
+  ticketSlipMat: THREE.MeshStandardMaterial;
   // Swappable Signboard Materials
   signCrimson: THREE.MeshStandardMaterial;
   signWalnut: THREE.MeshStandardMaterial;
@@ -347,7 +355,8 @@ function createRiceSackTexture(): THREE.CanvasTexture {
 
 function createSubwayTileTexture(): THREE.CanvasTexture {
   return makeCanvasTexture(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#c2bcb0';
+    // Rich warm taupe-charcoal grout so handmade tiles never read as flat white
+    ctx.fillStyle = '#8b877d';
     ctx.fillRect(0, 0, w, h);
     const rows = 12;
     const cols = 6;
@@ -355,55 +364,305 @@ function createSubwayTileTexture(): THREE.CanvasTexture {
     const tw = w / cols;
     for (let r = 0; r < rows; r++) {
       const offset = (r % 2) * (tw / 2);
+      // Authentic retro NYC diner/Chinatown kitchen sage-green accent band on row 7!
+      const isAccentBand = r === 7;
       for (let c = -1; c <= cols; c++) {
-        const shade = 240 + ((r * 7 + c * 13) % 9) - 4;
-        ctx.fillStyle = `rgb(${shade}, ${shade - 2}, ${shade - 8})`;
-        ctx.fillRect(c * tw + offset + 3, r * th + 3, tw - 6, th - 6);
+        const x = c * tw + offset + 2.5;
+        const y = r * th + 2.5;
+        const bw = tw - 5;
+        const bh = th - 5;
+        const jitter = ((r * 11 + c * 17) % 11) - 5;
+        if (isAccentBand) {
+          ctx.fillStyle = `rgb(${84 + jitter}, ${112 + jitter}, ${98 + jitter})`;
+        } else {
+          // Warm handmade celadon-oatmeal ceramic glaze (far richer than sterile white!)
+          ctx.fillStyle = `rgb(${208 + jitter}, ${205 + jitter}, ${193 + jitter})`;
+        }
+        ctx.fillRect(x, y, bw, bh);
+
+        // Subtle kiln-glazed top highlight & bottom bevel shadow
+        ctx.fillStyle = 'rgba(255, 250, 238, 0.22)';
+        ctx.fillRect(x + 1, y + 1, bw - 2, 4);
+        ctx.fillStyle = 'rgba(72, 65, 55, 0.14)';
+        ctx.fillRect(x + 1, y + bh - 4, bw - 2, 3);
       }
     }
   });
+}
+
+function createNycGradeATexture(): THREE.CanvasTexture {
+  return makeCanvasTexture(256, 320, (ctx, w, h) => {
+    ctx.fillStyle = '#f6f2e8';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#1e5b96';
+    ctx.fillRect(14, 14, w - 28, 76);
+    ctx.fillStyle = '#f6f2e8';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('NYC HEALTH', w / 2, 46);
+    ctx.font = '600 13px sans-serif';
+    ctx.fillText('SANITARY INSPECTION GRADE', w / 2, 72);
+
+    ctx.strokeStyle = '#1e5b96';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(14, 14, w - 28, h - 28);
+
+    ctx.fillStyle = '#1e5b96';
+    ctx.font = 'bold 170px Georgia, serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('A', w / 2, 198);
+
+    ctx.fillStyle = '#5c554c';
+    ctx.font = '600 13px sans-serif';
+    ctx.fillText('FORTUNE WOK · LOWER EAST SIDE', w / 2, 288);
+  });
+}
+
+function createCalendarTexture(): THREE.CanvasTexture {
+  return makeCanvasTexture(256, 360, (ctx, w, h) => {
+    // Classic Chinese red & gold top header + tear-off date pad
+    ctx.fillStyle = '#992c21';
+    ctx.fillRect(0, 0, w, 130);
+    ctx.strokeStyle = '#e0b865';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(10, 10, w - 20, 110);
+    ctx.fillStyle = '#f2d38a';
+    ctx.font = 'bold 46px "Noto Serif SC", Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('大 吉', w / 2, 72);
+    ctx.font = '600 16px sans-serif';
+    ctx.fillText('招财进宝 · 岁岁平安', w / 2, 104);
+
+    // Tear-off cream calendar page
+    ctx.fillStyle = '#f4ebd6';
+    ctx.fillRect(10, 134, w - 20, h - 144);
+    ctx.strokeStyle = '#b6392a';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(18, 142, w - 36, h - 160);
+    ctx.fillStyle = '#a32e22';
+    ctx.font = 'bold 104px Georgia, serif';
+    ctx.fillText('18', w / 2, 266);
+    ctx.fillStyle = '#3c3028';
+    ctx.font = '600 20px sans-serif';
+    ctx.fillText('宜：爆炒 整活 开张', w / 2, 318);
+  });
+}
+
+function createPlaqueTexture(): THREE.CanvasTexture {
+  return makeCanvasTexture(512, 192, (ctx, w, h) => {
+    ctx.fillStyle = '#3a251b';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#cda358';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(12, 12, w - 24, h - 24);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(22, 22, w - 44, h - 44);
+    ctx.fillStyle = '#e8c477';
+    ctx.font = 'bold 74px "Noto Serif SC", Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('和 气 生 财', w / 2, h / 2 + 4);
+    // Tiny red artist chop seal on left
+    ctx.fillStyle = '#a83124';
+    ctx.fillRect(38, 66, 30, 52);
+    ctx.fillStyle = '#f3e5c7';
+    ctx.font = 'bold 20px serif';
+    ctx.fillText('福', 53, 94);
+  });
+}
+
+function createClockFaceTexture(): THREE.CanvasTexture {
+  return makeCanvasTexture(256, 256, (ctx, w, h) => {
+    const cx = w / 2;
+    const cy = h / 2;
+    ctx.fillStyle = '#a63427';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 124, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f3ead6';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 102, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#3a3028';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const r1 = i % 3 === 0 ? 74 : 84;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.lineTo(cx + Math.cos(a) * 94, cy + Math.sin(a) * 94);
+      ctx.stroke();
+    }
+    // Hands at 12:20 (busy lunch rush!)
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + 12, cy - 54);
+    ctx.stroke();
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + 62, cy + 36);
+    ctx.stroke();
+    ctx.fillStyle = '#a63427';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function createFridgeNotesTexture(): THREE.CanvasTexture {
+  return makeCanvasTexture(256, 320, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const notes = [
+      { x: 16, y: 20, w: 98, h: 98, col: '#f2da78', rot: -0.05, t1: 'PREP LIST', t2: '豆腐x6 菠萝x3' },
+      { x: 132, y: 28, w: 96, h: 88, col: '#f0b8a8', rot: 0.06, t1: 'DON\'T FORGET', t2: '芝士拉丝!' },
+      { x: 24, y: 148, w: 196, h: 136, col: '#f6f0e2', rot: -0.02, t1: 'TODAY SPECIALS', t2: '1.宫保鸡丁\n2.芝士炸饺\n3.菠萝麻婆' },
+    ];
+    for (const n of notes) {
+      ctx.save();
+      ctx.translate(n.x + n.w / 2, n.y + n.h / 2);
+      ctx.rotate(n.rot);
+      ctx.fillStyle = 'rgba(30,24,18,0.18)';
+      ctx.fillRect(-n.w / 2 + 4, -n.h / 2 + 4, n.w, n.h);
+      ctx.fillStyle = n.col;
+      ctx.fillRect(-n.w / 2, -n.h / 2, n.w, n.h);
+      // Magnet pin
+      ctx.fillStyle = '#a63427';
+      ctx.beginPath();
+      ctx.arc(0, -n.h / 2 + 10, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#332820';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(n.t1, 0, -n.h / 2 + 34);
+      ctx.font = '600 13px sans-serif';
+      n.t2.split('\n').forEach((line, idx) => {
+        ctx.fillText(line, 0, -n.h / 2 + 56 + idx * 20);
+      });
+      ctx.restore();
+    }
+  });
+}
+
+function createDoormatTexture(): THREE.CanvasTexture {
+  return makeCanvasTexture(384, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#73563c';
+    ctx.fillRect(0, 0, w, h);
+    // Coir woven texture lines
+    ctx.strokeStyle = 'rgba(42, 28, 16, 0.25)';
+    ctx.lineWidth = 3;
+    for (let y = 6; y < h; y += 8) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#3b281c';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(12, 12, w - 24, h - 24);
+    ctx.fillStyle = '#2c1e15';
+    ctx.font = 'bold 42px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('WELCOME', w / 2, 118);
+    ctx.fillStyle = '#8b2b20';
+    ctx.font = 'bold 34px "Noto Serif SC", serif';
+    ctx.fillText('欢 迎 光 临', w / 2, 174);
+  });
+}
+
+function createTicketSlipTexture(): THREE.CanvasTexture {
+  return makeCanvasTexture(128, 192, (ctx, w, h) => {
+    ctx.fillStyle = '#f6e6b8';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#b23628';
+    ctx.fillRect(0, 0, w, 26);
+    ctx.fillStyle = '#3c3127';
+    for (let y = 44; y < h - 18; y += 22) {
+      ctx.fillRect(14, y, w - 28 - ((y * 7) % 34), 7);
+    }
+  });
+}
+
+function createBrushedMetalTexture(): THREE.CanvasTexture {
+  const tex = makeCanvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y++) {
+      const v = 112 + ((y * 37) % 32);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(0, y, w, 1);
+      // Subtle horizontal brushed sheen streaks
+      if (y % 3 === 0) {
+        const sx = (y * 53) % w;
+        ctx.fillStyle = 'rgba(215, 222, 228, 0.25)';
+        ctx.fillRect(sx, y, 72, 1);
+      }
+    }
+  });
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  return tex;
 }
 
 export function createMaterialBank(): MaterialBank {
   const subwayTex = createSubwayTileTexture();
   subwayTex.wrapS = THREE.RepeatWrapping;
   subwayTex.wrapT = THREE.RepeatWrapping;
-  subwayTex.repeat.set(3, 1.6);
+  subwayTex.repeat.set(3.2, 1.5);
+
+  const brushedTex = createBrushedMetalTexture();
+  const stainlessRough = loadPbrMap('./assets/textures/stainless_rough.jpg', 1.8, 1.8, false);
 
   return {
-    nycBrick: pbrSet('nyc_brick', 3.4, 1.5, { color: 0xc89a87, roughness: 0.90, normalScale: 0.80 }),
-    neighborBrick: pbrSet('nyc_brick', 1.8, 1.7, { color: 0x948073, roughness: 0.94, normalScale: 0.7 }),
-    woodFloorOak: pbrSet('wood_furniture', 3.8, 3.0, { color: 0xd6b58f, roughness: 0.62, normalScale: 0.35 }),
-    terrazzoFloor: pbrSet('dining_terrazzo', 3.8, 3.2, { color: 0xe0d2be, roughness: 0.56, normalScale: 0.45 }),
-    kitchenTileFloor: pbrSet('kitchen_tile', 4.0, 2.2, { color: 0xe6e3dc, roughness: 0.48, normalScale: 0.45 }),
+    nycBrick: pbrSet('nyc_brick', 3.4, 1.5, { color: 0xc28f7c, roughness: 0.90, normalScale: 0.85 }),
+    neighborBrick: pbrSet('nyc_brick', 1.8, 1.7, { color: 0x8a7568, roughness: 0.94, normalScale: 0.72 }),
+    woodFloorOak: pbrSet('wood_furniture', 3.8, 3.0, { color: 0xcfa97e, roughness: 0.62, normalScale: 0.38 }),
+    terrazzoFloor: pbrSet('dining_terrazzo', 3.8, 3.2, { color: 0xd6c4ad, roughness: 0.56, normalScale: 0.45 }),
+    // Authentic warm terracotta-slate NYC commercial kitchen quarry tile!
+    kitchenTileFloor: pbrSet('kitchen_tile', 4.2, 2.4, { color: 0xb5a391, roughness: 0.54, normalScale: 0.52 }),
     kitchenWallTile: new THREE.MeshStandardMaterial({
       map: subwayTex,
-      roughness: 0.28,
-      metalness: 0.04,
-    }),
-    diningWallCream: pbrSet('plaster_wall', 2.4, 1.4, { color: 0xf0e7d8, roughness: 0.88, normalScale: 0.32 }),
-    diningWallCeladon: pbrSet('plaster_wall', 2.4, 1.4, { color: 0xc5d3c5, roughness: 0.86, normalScale: 0.32 }),
-    diningWallBrick: pbrSet('nyc_brick', 2.8, 1.4, { color: 0xc29583, roughness: 0.90, normalScale: 0.75 }),
-    sidewalkConcrete: pbrSet('sidewalk', 2.5, 4.5, { color: 0xcbc6bd, roughness: 0.92, normalScale: 0.55 }),
-    asphaltRoad: pbrSet('sidewalk', 2.0, 4.0, { color: 0x4f5258, roughness: 0.95, normalScale: 0.5 }),
-    stainlessSteel: new THREE.MeshStandardMaterial({
-      color: 0xd8dfe4,
-      normalMap: loadPbrMap('./assets/textures/stainless_nor.jpg', 1.6, 1.6, false),
-      normalScale: new THREE.Vector2(0.16, 0.16),
-      roughnessMap: loadPbrMap('./assets/textures/stainless_rough.jpg', 1.6, 1.6, false),
       roughness: 0.34,
-      metalness: 0.46,
+      metalness: 0.05,
     }),
-    woodTableOak: pbrSet('wood_furniture', 1.4, 1.4, { color: 0xc99c6e, roughness: 0.46, normalScale: 0.32 }),
-    woodTableWalnut: pbrSet('wood_furniture', 1.4, 1.4, { color: 0x735038, roughness: 0.42, normalScale: 0.32 }),
-    wainscotWood: pbrSet('wood_furniture', 2.5, 1.0, { color: 0x8b6244, roughness: 0.52, normalScale: 0.32 }),
+    // Cozy warm toasted-linen plaster wall (no more sterile pale grey!)
+    diningWallCream: pbrSet('plaster_wall', 2.4, 1.4, { color: 0xddccb4, roughness: 0.88, normalScale: 0.36 }),
+    diningWallCeladon: pbrSet('plaster_wall', 2.4, 1.4, { color: 0xb7c8b6, roughness: 0.86, normalScale: 0.36 }),
+    diningWallBrick: pbrSet('nyc_brick', 2.8, 1.4, { color: 0xbc8c79, roughness: 0.90, normalScale: 0.78 }),
+    sidewalkConcrete: pbrSet('sidewalk', 2.5, 4.5, { color: 0xbfb9af, roughness: 0.92, normalScale: 0.58 }),
+    asphaltRoad: pbrSet('sidewalk', 2.0, 4.0, { color: 0x484b52, roughness: 0.95, normalScale: 0.52 }),
+    // Real gunmetal-tinted brushed commercial stainless steel (silky horizontal grain!)
+    stainlessSteel: new THREE.MeshStandardMaterial({
+      color: 0x9aa4ad,
+      bumpMap: brushedTex,
+      bumpScale: 0.004,
+      roughnessMap: stainlessRough,
+      roughness: 0.30,
+      metalness: 0.72,
+    }),
+    darkSteel: new THREE.MeshStandardMaterial({
+      color: 0x626c75,
+      bumpMap: brushedTex,
+      bumpScale: 0.005,
+      roughnessMap: stainlessRough,
+      roughness: 0.34,
+      metalness: 0.76,
+    }),
+    woodTableOak: pbrSet('wood_furniture', 1.4, 1.4, { color: 0xc29362, roughness: 0.46, normalScale: 0.34 }),
+    woodTableWalnut: pbrSet('wood_furniture', 1.4, 1.4, { color: 0x6b4831, roughness: 0.42, normalScale: 0.34 }),
+    wainscotWood: pbrSet('wood_furniture', 2.5, 1.0, { color: 0x7e5538, roughness: 0.52, normalScale: 0.34 }),
 
-    plinthWalnut: new THREE.MeshStandardMaterial({ color: 0x3b2c23, roughness: 0.64, metalness: 0.05 }),
-    cutawayCap: new THREE.MeshStandardMaterial({ color: 0xd9cfc0, roughness: 0.78 }),
-    limestone: new THREE.MeshStandardMaterial({ color: 0xc7bdad, roughness: 0.84 }),
-    charcoalFrame: new THREE.MeshStandardMaterial({ color: 0x2c3135, roughness: 0.42, metalness: 0.48 }),
-    awningFabric: new THREE.MeshStandardMaterial({ color: 0x2d4e40, roughness: 0.88 }),
-    awningTrim: new THREE.MeshStandardMaterial({ color: 0xece3d0, roughness: 0.85 }),
+    plinthWalnut: new THREE.MeshStandardMaterial({ color: 0x35261d, roughness: 0.64, metalness: 0.05 }),
+    // Rich dark espresso walnut architectural cross-section cap (frames diorama like a museum miniature!)
+    cutawayCap: new THREE.MeshStandardMaterial({ color: 0x3d2f26, roughness: 0.68 }),
+    limestone: new THREE.MeshStandardMaterial({ color: 0xbcb09e, roughness: 0.84 }),
+    charcoalFrame: new THREE.MeshStandardMaterial({ color: 0x2a2f34, roughness: 0.42, metalness: 0.50 }),
+    awningFabric: new THREE.MeshStandardMaterial({ color: 0x2b4b3d, roughness: 0.88 }),
+    awningTrim: new THREE.MeshStandardMaterial({ color: 0xe6dcc5, roughness: 0.85 }),
     glassClear: new THREE.MeshPhysicalMaterial({
       color: 0xdff0f5,
       transparent: true,
@@ -413,13 +672,13 @@ export function createMaterialBank(): MaterialBank {
       reflectivity: 0.85,
       depthWrite: false,
     }),
-    brassSatin: new THREE.MeshStandardMaterial({ color: 0xc8a258, roughness: 0.32, metalness: 0.82 }),
-    castIron: new THREE.MeshStandardMaterial({ color: 0x2b2e32, roughness: 0.50, metalness: 0.72 }),
+    brassSatin: new THREE.MeshStandardMaterial({ color: 0xc69d52, roughness: 0.30, metalness: 0.84 }),
+    castIron: new THREE.MeshStandardMaterial({ color: 0x282b2f, roughness: 0.48, metalness: 0.74 }),
     hydrantRed: new THREE.MeshStandardMaterial({ color: 0x9b3126, roughness: 0.44, metalness: 0.28 }),
     trashGreen: new THREE.MeshStandardMaterial({ color: 0x354d40, roughness: 0.58, metalness: 0.35 }),
-    kraftPaper: new THREE.MeshStandardMaterial({ color: 0xc39c6e, roughness: 0.88 }),
-    cardboardBox: new THREE.MeshStandardMaterial({ color: 0xb78f60, roughness: 0.90 }),
-    ceramicWhite: new THREE.MeshStandardMaterial({ color: 0xf1ece2, roughness: 0.22 }),
+    kraftPaper: new THREE.MeshStandardMaterial({ color: 0xbf9565, roughness: 0.88 }),
+    cardboardBox: new THREE.MeshStandardMaterial({ color: 0xb08657, roughness: 0.90 }),
+    ceramicWhite: new THREE.MeshStandardMaterial({ color: 0xebe3d4, roughness: 0.24 }),
 
     riceSackMat: new THREE.MeshStandardMaterial({ map: createRiceSackTexture(), roughness: 0.90 }),
     aFrameMenuMat: new THREE.MeshStandardMaterial({ map: createChalkboardTexture(false), roughness: 0.78 }),
@@ -427,6 +686,18 @@ export function createMaterialBank(): MaterialBank {
     wallMenuMat: new THREE.MeshStandardMaterial({ map: createWallMenuTexture(), roughness: 0.65 }),
     artFramePrint1: new THREE.MeshStandardMaterial({ map: createArtPrintTexture(1), roughness: 0.70 }),
     artFramePrint2: new THREE.MeshStandardMaterial({ map: createArtPrintTexture(2), roughness: 0.70 }),
+    nycGradeAMat: new THREE.MeshStandardMaterial({ map: createNycGradeATexture(), roughness: 0.45 }),
+    calendarMat: new THREE.MeshStandardMaterial({ map: createCalendarTexture(), roughness: 0.72 }),
+    plaqueMat: new THREE.MeshStandardMaterial({ map: createPlaqueTexture(), roughness: 0.42, metalness: 0.14 }),
+    clockFaceMat: new THREE.MeshStandardMaterial({ map: createClockFaceTexture(), roughness: 0.35 }),
+    fridgeNotesMat: new THREE.MeshStandardMaterial({
+      map: createFridgeNotesTexture(),
+      transparent: true,
+      alphaTest: 0.1,
+      roughness: 0.82,
+    }),
+    doormatMat: new THREE.MeshStandardMaterial({ map: createDoormatTexture(), roughness: 0.96 }),
+    ticketSlipMat: new THREE.MeshStandardMaterial({ map: createTicketSlipTexture(), roughness: 0.84 }),
 
     signCrimson: new THREE.MeshStandardMaterial({
       map: createSignTexture('crimson'),

@@ -508,30 +508,100 @@ def build_character(name, st):
             add_part(make_rbox('sp_bl', metal_m, (0.088 * k, 0.095 * k, 0.010 * k),
                                loc=(-hand_x, -0.30 * k, z_hand), bevel=0.004 * k), 'hand_R')
 
-    # 3. SEAMLESS SINGLE-PIECE LEGS (hip -> knee -> trouser cuff -> chunky clay shoe)
+    # 3. SEAMLESS SINGLE-PIECE LEGS + TROUSER CUFFS + SOCKS + SCULPTED FOOTWEAR
+    is_sneaker = st.get('cap') or st.get('hood')
+    sock_m = make_mat('sock_knit', 0xede6d6 if is_sneaker else 0x3b3836, rough=0.90)
+    foxing_m = make_mat('shoe_foxing', 0xf0ebe0 if is_sneaker else 0x2a221d, rough=0.68)
+    lace_m = make_mat('shoe_lace', 0xf5f0e4, rough=0.82)
+    cuff_m = make_mat('pants_cuff', st['pants'], rough=0.92)
+
     for side, sx in (('L', 1), ('R', -1)):
         leg_tag = f'leg_{side}'
         lx = sx * leg_x
+        # Continuous seamless trouser leg from hip through knee down to rolled trouser cuff
         leg_rings = [
-            (z_ankle, 0.056 * k, 0.056 * k, lx, 0),
-            (z_ankle + 0.12 * k, 0.064 * k, 0.064 * k, lx, 0),
-            (z_knee, 0.070 * k, 0.070 * k, lx, 0),
-            (z_knee + 0.14 * k, 0.080 * k, 0.080 * k, lx, 0),
-            (z_hip, 0.092 * k, 0.088 * k, lx, 0),
+            (z_ankle + 0.04 * k, 0.062 * k, 0.062 * k, lx, 0),
+            (z_ankle + 0.14 * k, 0.066 * k, 0.066 * k, lx, 0),
+            (z_knee, 0.072 * k, 0.072 * k, lx, 0),
+            (z_knee + 0.14 * k, 0.082 * k, 0.082 * k, lx, 0),
+            (z_hip, 0.094 * k, 0.090 * k, lx, 0),
             (z_hip + 0.05 * k, 0.088 * k, 0.084 * k, lx * 0.75, 0),
         ]
         leg = make_loft(f'leg_{side}', pants_m, leg_rings, seg=16)
         add_subsurf(leg, 1)
         add_part(leg, leg_tag)
 
-        # Chunky rounded stop-motion shoes (instantly reads handcrafted, never blocky!)
-        shoe_up = make_sphere(f'shoe_{side}', shoe_m, 1.0, (16, 10),
-                              loc=(lx, -0.042 * k, 0.056 * k),
-                              scale=(0.066 * k, 0.118 * k, 0.052 * k))
-        add_part(shoe_up, leg_tag)
-        sole = make_rbox(f'sole_{side}', sole_m, (0.122 * k, 0.220 * k, 0.026 * k),
-                         loc=(lx, -0.040 * k, 0.014 * k), bevel=0.010 * k)
-        add_part(sole, leg_tag)
+        # Subtle rolled trouser hem cuff
+        cuff = make_loft(f'cuff_{side}', cuff_m, [
+            (z_ankle + 0.025 * k, 0.066 * k, 0.066 * k, lx, 0),
+            (z_ankle + 0.052 * k, 0.068 * k, 0.068 * k, lx, 0),
+        ], seg=16)
+        add_part(cuff, leg_tag)
+
+        # Knit ankle sock bridging trouser cuff into shoe collar
+        sock = make_cyl(f'sock_{side}', sock_m, 0.046 * k, 0.072 * k, loc=(lx, 0, z_ankle + 0.005 * k), seg=14)
+        add_part(sock, leg_tag)
+
+        # Sculpted rounded shoe upper (heel counter + arched vamp + plump rounded toe box)
+        shoe_heel = make_sphere(
+            f'shoe_heel_{side}', shoe_m, 1.0, (16, 12),
+            loc=(lx, -0.006 * k, 0.058 * k),
+            scale=(0.062 * k, 0.074 * k, 0.050 * k)
+        )
+        add_part(shoe_heel, leg_tag)
+        shoe_vamp = make_sphere(
+            f'shoe_vamp_{side}', shoe_m, 1.0, (16, 12),
+            loc=(lx, -0.074 * k, 0.046 * k),
+            scale=(0.060 * k, 0.084 * k, 0.039 * k)
+        )
+        add_part(shoe_vamp, leg_tag)
+
+        # Fitted contoured rounded sole (NO boxy brick slab!) — lofted foot-shaped outsole + midsole welt
+        sole_rings = [
+            (0.002 * k, 0.062 * k, 0.114 * k, lx, -0.046 * k),
+            (0.015 * k, 0.066 * k, 0.120 * k, lx, -0.046 * k),
+            (0.026 * k, 0.064 * k, 0.116 * k, lx, -0.046 * k),
+        ]
+        sole_welt = make_loft(f'sole_welt_{side}', foxing_m, sole_rings, seg=20)
+        add_part(sole_welt, leg_tag)
+
+        # Subtle dark tread rim kissing the floor (grounded tactile outsole)
+        tread = make_loft(f'tread_{side}', sole_m, [
+            (0.000 * k, 0.058 * k, 0.108 * k, lx, -0.046 * k),
+            (0.008 * k, 0.063 * k, 0.115 * k, lx, -0.046 * k),
+        ], seg=20)
+        add_part(tread, leg_tag)
+
+        if is_sneaker:
+            # Sneaker rubber toe cap + 3 crisp lace bars
+            toecap = make_sphere(
+                f'toecap_{side}', foxing_m, 1.0, (12, 8),
+                loc=(lx, -0.132 * k, 0.036 * k),
+                scale=(0.048 * k, 0.032 * k, 0.024 * k)
+            )
+            add_part(toecap, leg_tag)
+            for li, ly in enumerate((-0.052, -0.074, -0.095)):
+                lace = make_rbox(
+                    f'lace_{side}_{li}', lace_m,
+                    (0.054 * k, 0.010 * k, 0.008 * k),
+                    loc=(lx, ly * k, (0.082 - li * 0.006) * k),
+                    bevel=0.003 * k
+                )
+                add_part(lace, leg_tag)
+        else:
+            # Refined loafer/boot penny strap + subtle contoured heel lift
+            strap = make_rbox(
+                f'strap_{side}', foxing_m,
+                (0.092 * k, 0.024 * k, 0.010 * k),
+                loc=(lx, -0.066 * k, 0.078 * k),
+                bevel=0.004 * k
+            )
+            add_part(strap, leg_tag)
+            heel_pad = make_cyl(
+                f'heel_{side}', sole_m, 0.052 * k, 0.014 * k,
+                loc=(lx, 0.014 * k, 0.007 * k), seg=14
+            )
+            add_part(heel_pad, leg_tag)
 
     # 4. EXPRESSIVE HANDCRAFTED CLAY HEAD + CURVED UV FACE PATCH!
     hrx = 0.165 * k * h_mul

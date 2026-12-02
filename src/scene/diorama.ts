@@ -370,24 +370,161 @@ export function buildRestaurantDiorama(
   wallsGroup.add(shadowBox(10.56, 0.26, 0.22, mats.nycBrick, 0.0, 0.13, 3.55));
   wallsGroup.add(shadowBox(10.58, 0.04, 0.25, mats.cutawayCap, 0.0, 0.27, 3.55));
 
-  // Dining Wall Decor (Right Wall & Pass-Through Header): House Menu + Framed Art + Warm Wall Sconces
-  const wallMenuFrame = shadowBox(0.05, 0.92, 1.75, mats.woodTableWalnut, 5.04, 2.02, 0.65);
+  // Dining Wall Decor (Right Wall): Crown Molding, House Menu, Calligraphy Plaque, NYC Grade A, Calendar, Art Prints, Sconces & Porcelain Shelf
+  // Walnut upper picture-rail molding along right wall & storage back wall
+  wallsGroup.add(shadowBox(0.06, 0.06, 7.80, mats.woodTableWalnut, 5.05, 3.06, -0.40));
+  wallsGroup.add(shadowBox(2.58, 0.06, 0.06, mats.woodTableWalnut, 3.88, 3.06, -4.22));
+
+  const wallMenuFrame = shadowBox(0.05, 0.92, 1.75, mats.woodTableWalnut, 5.04, 1.98, 0.65);
   wallsGroup.add(wallMenuFrame);
   const wallMenuFace = new THREE.Mesh(new THREE.PlaneGeometry(1.66, 0.83), mats.wallMenuMat);
-  wallMenuFace.position.set(5.01, 2.02, 0.65);
+  wallMenuFace.position.set(5.01, 1.98, 0.65);
   wallMenuFace.rotation.y = -Math.PI / 2;
   wallsGroup.add(wallMenuFace);
 
+  // "和气生财" Gold-Leaf Walnut Calligraphy Plaque centered above House Menu
+  wallsGroup.add(shadowBox(0.06, 0.42, 1.18, mats.woodTableWalnut, 5.04, 2.74, 0.65));
+  const plaqueFace = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.37), mats.plaqueMat);
+  plaqueFace.position.set(5.005, 2.74, 0.65);
+  plaqueFace.rotation.y = -Math.PI / 2;
+  wallsGroup.add(plaqueFace);
+
+  // Authentic NYC Health Department Grade "A" Placard & Retro Chinese Tear-Off Calendar behind Cashier!
+  wallsGroup.add(shadowBox(0.04, 0.50, 0.40, mats.charcoalFrame, 5.04, 2.02, -0.96));
+  const gradeAFace = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.46), mats.nycGradeAMat);
+  gradeAFace.position.set(5.015, 2.02, -0.96);
+  gradeAFace.rotation.y = -Math.PI / 2;
+  wallsGroup.add(gradeAFace);
+
+  wallsGroup.add(shadowBox(0.04, 0.54, 0.38, mats.woodTableWalnut, 5.04, 1.96, -0.46));
+  const calFace = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 0.50), mats.calendarMat);
+  calFace.position.set(5.015, 1.96, -0.46);
+  calFace.rotation.y = -Math.PI / 2;
+  wallsGroup.add(calFace);
+
   // Two framed minimalist prints on right wall near front-right
   const addArtFrame = (z: number, mat: THREE.Material) => {
-    wallsGroup.add(shadowBox(0.04, 0.72, 0.56, mats.woodTableWalnut, 5.04, 2.02, z));
+    wallsGroup.add(shadowBox(0.04, 0.72, 0.56, mats.woodTableWalnut, 5.04, 2.12, z));
     const p = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.64), mat);
-    p.position.set(5.015, 2.02, z);
+    p.position.set(5.015, 2.12, z);
     p.rotation.y = -Math.PI / 2;
     wallsGroup.add(p);
   };
-  addArtFrame(2.05, mats.artFramePrint1);
-  addArtFrame(2.78, mats.artFramePrint2);
+  addArtFrame(2.12, mats.artFramePrint1);
+  addArtFrame(2.82, mats.artFramePrint2);
+
+  // Two Warm Brass & Frosted-Glass Wall Sconces on right dining wall
+  const sconceGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff2d6,
+    roughness: 0.25,
+    emissive: new THREE.Color(0xffbe68),
+    emissiveIntensity: 0.35,
+  });
+  registerEmissive(sconceGlowMat, 0.35, 2.3);
+  for (const sz of [1.68, 3.24]) {
+    const sc = new THREE.Group();
+    sc.position.set(5.04, 2.14, sz);
+    sc.add(shadowBox(0.04, 0.14, 0.09, mats.brassSatin, 0, 0, 0));
+    sc.add(shadowBox(0.11, 0.025, 0.025, mats.brassSatin, -0.06, -0.02, 0));
+    const globeS = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 10), sconceGlowMat);
+    globeS.position.set(-0.11, 0.04, 0);
+    sc.add(globeS);
+    wallsGroup.add(sc);
+  }
+
+  // Walnut Floating Display Shelf under Art Prints (Porcelain Tea Caddies, Teapot & Trailing Pothos)
+  wallsGroup.add(shadowBox(0.24, 0.04, 1.28, mats.woodTableWalnut, 4.95, 1.42, 2.48));
+  wallsGroup.add(shadowBox(0.18, 0.09, 0.03, mats.castIron, 4.98, 1.36, 2.04));
+  wallsGroup.add(shadowBox(0.18, 0.09, 0.03, mats.castIron, 4.98, 1.36, 2.92));
+  const cobaltMat = new THREE.MeshStandardMaterial({ color: 0x2f537a, roughness: 0.24 });
+  const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xa65339, roughness: 0.68 });
+  // Blue-and-white ceramic ginger jars
+  for (const [jz, jr, jh] of [[2.02, 0.062, 0.16], [2.22, 0.052, 0.13]] as Array<[number, number, number]>) {
+    const jar = new THREE.Mesh(new THREE.CylinderGeometry(jr * 0.88, jr, jh, 12), mats.ceramicWhite);
+    jar.position.set(4.94, 1.44 + jh / 2, jz);
+    jar.castShadow = true;
+    wallsGroup.add(jar);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(jr * 0.96, jr * 0.98, jh * 0.34, 12), cobaltMat);
+    band.position.set(4.94, 1.44 + jh * 0.52, jz);
+    wallsGroup.add(band);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(jr * 0.62, jr * 0.72, 0.025, 10), mats.brassSatin);
+    lid.position.set(4.94, 1.44 + jh + 0.012, jz);
+    wallsGroup.add(lid);
+  }
+  // Small terracotta teapot
+  const teapot = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), terracottaMat);
+  teapot.scale.set(1.0, 0.78, 1.0);
+  teapot.position.set(4.94, 1.49, 2.52);
+  wallsGroup.add(teapot);
+  // Trailing shelf pothos plant
+  const shelfPot = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.052, 0.11, 10), terracottaMat);
+  shelfPot.position.set(4.94, 1.495, 2.86);
+  wallsGroup.add(shelfPot);
+  for (let i = 0; i < 6; i++) {
+    const lf = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), foliageMat);
+    lf.position.set(4.90 - (i > 3 ? 0.07 : 0), 1.56 - (i > 3 ? (i - 3) * 0.08 : 0), 2.82 + (i % 3) * 0.045);
+    lf.scale.set(1.15, 0.65, 1.0);
+    wallsGroup.add(lf);
+  }
+
+  // Cozy Woven Welcome Doormat right inside Glass Entry Door
+  const doormat = shadowBox(0.68, 0.016, 0.96, mats.doormatMat, -4.58, 0.008, 2.65);
+  doormat.castShadow = false;
+  wallsGroup.add(doormat);
+
+  // Entry Umbrella Stand next to Front Door Pier (X = -4.82, Z = 3.24)
+  const umbStand = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.42, 12), mats.charcoalFrame);
+  umbStand.position.set(-4.82, 0.21, 3.24);
+  umbStand.castShadow = true;
+  wallsGroup.add(umbStand);
+  const umbRed = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.56, 8), mats.hydrantRed);
+  umbRed.position.set(-4.84, 0.34, 3.21);
+  umbRed.rotation.z = 0.12;
+  wallsGroup.add(umbRed);
+  const umbGreen = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.52, 8), mats.awningFabric);
+  umbGreen.position.set(-4.79, 0.32, 3.27);
+  umbGreen.rotation.x = -0.14;
+  wallsGroup.add(umbGreen);
+
+  // Lush Potted Indoor Ficus / Money Tree in Front-Right Floor Corner (X = 4.46, Z = 2.98)
+  const floorPlant = new THREE.Group();
+  floorPlant.position.set(4.46, 0, 2.98);
+  const bigPot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.38, 14), terracottaMat);
+  bigPot.position.y = 0.19;
+  bigPot.castShadow = true;
+  bigPot.receiveShadow = true;
+  floorPlant.add(bigPot);
+  const potRim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.024, 8, 16), terracottaMat);
+  potRim.rotation.x = Math.PI / 2;
+  potRim.position.y = 0.37;
+  floorPlant.add(potRim);
+  const soilDisk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.21, 0.21, 0.02, 12),
+    new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.96 })
+  );
+  soilDisk.position.y = 0.36;
+  floorPlant.add(soilDisk);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.048, 0.68, 8), mats.woodTableWalnut);
+  trunk.position.y = 0.68;
+  trunk.castShadow = true;
+  floorPlant.add(trunk);
+  const leafDarkMat = new THREE.MeshStandardMaterial({ color: 0x36593a, roughness: 0.72 });
+  const leafClusters: Array<[number, number, number, number, boolean]> = [
+    [0, 1.12, 0, 0.24, false],
+    [-0.17, 0.98, 0.11, 0.19, true],
+    [0.16, 1.02, -0.10, 0.18, false],
+    [0.14, 0.92, 0.15, 0.16, true],
+    [-0.14, 1.06, -0.13, 0.17, false],
+    [0.02, 1.26, 0.04, 0.16, true],
+  ];
+  for (const [lx, ly, lz, lr, dark] of leafClusters) {
+    const lf = new THREE.Mesh(new THREE.SphereGeometry(lr, 10, 8), dark ? leafDarkMat : foliageMat);
+    lf.position.set(lx, ly, lz);
+    lf.scale.set(1.15, 0.78, 1.15);
+    lf.castShadow = true;
+    floorPlant.add(lf);
+  }
+  wallsGroup.add(floorPlant);
 
   // =========================================================
   // 5. SEMI-OPEN CHINESE KITCHEN (Z = -4.2..-1.25)
@@ -397,19 +534,31 @@ export function buildRestaurantDiorama(
 
   // --- Pass-Through Partition & Service Counter (Z = -1.25, X = -5.0..+1.35) ---
   kitchenGroup.add(shadowBox(6.35, 1.00, 0.36, mats.wainscotWood, -1.82, 0.50, -1.25));
-  // Brushed stainless pass-through shelf top
+  // Brushed stainless pass-through shelf top + dark walnut trim apron
   kitchenGroup.add(shadowBox(6.42, 0.06, 0.52, mats.stainlessSteel, -1.82, 1.03, -1.25));
+  kitchenGroup.add(shadowBox(6.42, 0.04, 0.05, mats.woodTableWalnut, -1.82, 0.99, -0.99));
   // Sleek corner wooden posts (trimmed neatly for clean cutaway sightlines into the kitchen!)
   kitchenGroup.add(shadowBox(0.12, 1.25, 0.12, mats.woodTableWalnut, -4.95, 1.65, -1.25));
   kitchenGroup.add(shadowBox(0.12, 1.25, 0.12, mats.woodTableWalnut, 1.28, 1.65, -1.25));
-  // Slim stainless order ticket rail with paper order slips
-  kitchenGroup.add(shadowBox(4.80, 0.04, 0.025, mats.stainlessSteel, -1.82, 2.24, -1.25));
-  const ticketMat = new THREE.MeshStandardMaterial({ color: 0xf7f1e1, roughness: 0.85 });
+  // Dark-steel order ticket rail with warm printed kitchen order slips
+  kitchenGroup.add(shadowBox(4.80, 0.045, 0.03, mats.darkSteel, -1.82, 2.24, -1.25));
   for (let i = 0; i < 6; i++) {
-    const tk = shadowBox(0.11, 0.15, 0.008, ticketMat, -3.2 + i * 0.42, 2.15, -1.25);
+    const tk = shadowBox(0.12, 0.17, 0.008, mats.ticketSlipMat, -3.2 + i * 0.44, 2.14, -1.25);
     tk.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.05;
     kitchenGroup.add(tk);
   }
+  // Stacked warm ceramic serving plates on left pass-through counter
+  for (let p = 0; p < 5; p++) {
+    const plt = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.10, 0.018, 16), mats.ceramicWhite);
+    plt.position.set(-3.75, 1.07 + p * 0.018, -1.24);
+    plt.castShadow = true;
+    kitchenGroup.add(plt);
+  }
+  // Small brass service call bell on pass counter
+  const callBell = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mats.brassSatin);
+  callBell.position.set(0.35, 1.06, -1.22);
+  kitchenGroup.add(callBell);
+
   // 3 Brass Pass-Through Heat Lamps
   const heatBulbMat = new THREE.MeshStandardMaterial({
     color: 0xffd28a,
@@ -435,37 +584,64 @@ export function buildRestaurantDiorama(
   kitchenGroup.add(passDishMount);
   passDishMount.add(dishComposer.compose('kung_pao'));
 
+  // Shared kitchen detail materials
+  const ledGreenMat = new THREE.MeshStandardMaterial({
+    color: 0x264234,
+    emissive: new THREE.Color(0x4be090),
+    emissiveIntensity: 0.9,
+    roughness: 0.25,
+  });
+  const redCrateMat = new THREE.MeshStandardMaterial({ color: 0xa6392c, roughness: 0.68 });
+  const greenCrateMat = new THREE.MeshStandardMaterial({ color: 0x3b694f, roughness: 0.72 });
+  const veggieGreenMat = new THREE.MeshStandardMaterial({ color: 0x4f8a42, roughness: 0.65 });
+  const carrotMat = new THREE.MeshStandardMaterial({ color: 0xd96e28, roughness: 0.62 });
+  const dishTowelMat = new THREE.MeshStandardMaterial({ color: 0xb84132, roughness: 0.92 });
+
   // --- Commercial Double-Door Stainless Refrigerator (X = -4.35, Z = -3.65) ---
   const fridge = new THREE.Group();
   fridge.position.set(-4.35, 0, -3.65);
   fridge.add(shadowBox(1.12, 2.18, 0.82, mats.stainlessSteel, 0, 1.09, 0));
-  // Door seam + 2 vertical steel handles + upper compressor vent grille
-  fridge.add(shadowBox(0.02, 1.65, 0.03, mats.castIron, 0, 0.96, 0.415));
+  // Recessed dark steel frame trim + door seam + 2 vertical steel handles + upper compressor vent grille
+  fridge.add(shadowBox(1.14, 0.06, 0.84, mats.darkSteel, 0, 2.18, 0));
+  fridge.add(shadowBox(0.025, 1.72, 0.03, mats.castIron, 0, 0.96, 0.415));
   fridge.add(shadowBox(0.03, 0.56, 0.05, mats.castIron, -0.09, 1.25, 0.43));
   fridge.add(shadowBox(0.03, 0.56, 0.05, mats.castIron, 0.09, 1.25, 0.43));
-  fridge.add(shadowBox(0.96, 0.24, 0.04, mats.charcoalFrame, 0, 1.98, 0.41));
+  fridge.add(shadowBox(0.96, 0.26, 0.04, mats.charcoalFrame, 0, 1.98, 0.41));
+  fridge.add(shadowBox(0.14, 0.06, 0.045, ledGreenMat, 0.34, 1.98, 0.415));
+  // Colorful magnetized chef prep notes on front doors!
+  const fridgeNotes = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.52), mats.fridgeNotesMat);
+  fridgeNotes.position.set(0.28, 1.38, 0.422);
+  fridge.add(fridgeNotes);
+  // Dry-goods cardboard carton & red crate stored on top of fridge (fills blank upper-left tile wall!)
+  fridge.add(shadowBox(0.48, 0.30, 0.44, mats.cardboardBox, -0.22, 2.36, -0.04));
+  fridge.add(shadowBox(0.42, 0.24, 0.40, redCrateMat, 0.28, 2.33, 0.02));
   kitchenGroup.add(fridge);
 
   // --- Double-Basin Stainless Prep Sink (X = -2.95, Z = -3.68) ---
   const sink = new THREE.Group();
   sink.position.set(-2.95, 0, -3.68);
   sink.add(shadowBox(1.26, 0.06, 0.78, mats.stainlessSteel, 0, 0.88, 0));
-  sink.add(shadowBox(1.26, 0.22, 0.05, mats.stainlessSteel, 0, 1.02, -0.37));
+  sink.add(shadowBox(1.26, 0.24, 0.05, mats.darkSteel, 0, 1.03, -0.37));
   // Recessed dark basins
   sink.add(shadowBox(0.48, 0.24, 0.52, mats.charcoalFrame, -0.28, 0.76, 0.02));
   sink.add(shadowBox(0.48, 0.24, 0.52, mats.charcoalFrame, 0.28, 0.76, 0.02));
   // 4 stainless tubular legs + undershelf
   for (const lx of [-0.56, 0.56]) {
     for (const lz of [-0.32, 0.32]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.86, 10), mats.stainlessSteel);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.86, 10), mats.darkSteel);
       leg.position.set(lx, 0.43, lz);
       sink.add(leg);
     }
   }
-  sink.add(shadowBox(1.14, 0.04, 0.66, mats.stainlessSteel, 0, 0.22, 0));
-  // Gooseneck faucet
+  sink.add(shadowBox(1.14, 0.04, 0.66, mats.darkSteel, 0, 0.22, 0));
+  // Plastic dish tub on sink undershelf
+  sink.add(shadowBox(0.46, 0.18, 0.38, greenCrateMat, -0.22, 0.33, 0));
+  // Gooseneck faucet + soap bottle & sponge
   sink.add(shadowBox(0.03, 0.34, 0.03, mats.stainlessSteel, 0, 1.12, -0.30));
   sink.add(shadowBox(0.03, 0.03, 0.22, mats.stainlessSteel, 0, 1.28, -0.20));
+  const soapBottle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.15, 10), veggieGreenMat);
+  soapBottle.position.set(0.48, 0.985, -0.26);
+  sink.add(soapBottle);
   // Stacked ceramic bowls on sink drainboard
   for (let b = 0; b < 3; b++) {
     const bowl = assets.dishParts['bowl_ceramic']?.clone(true);
@@ -474,40 +650,87 @@ export function buildRestaurantDiorama(
       sink.add(bowl);
     }
   }
+  // Wall-mounted pot & dry-goods shelf above sink (fills bare back-left wall!)
+  sink.add(shadowBox(1.32, 0.045, 0.34, mats.darkSteel, 0, 1.98, -0.44));
+  sink.add(shadowBox(0.03, 0.14, 0.26, mats.castIron, -0.52, 1.90, -0.46));
+  sink.add(shadowBox(0.03, 0.14, 0.26, mats.castIron, 0.52, 1.90, -0.46));
+  // Two commercial brushed-steel stockpots on wall shelf
+  for (const [px, pr, ph] of [[-0.36, 0.14, 0.22], [0.02, 0.11, 0.18]] as Array<[number, number, number]>) {
+    const potBody = new THREE.Mesh(new THREE.CylinderGeometry(pr, pr, ph, 14), mats.stainlessSteel);
+    potBody.position.set(px, 2.005 + ph / 2, -0.42);
+    potBody.castShadow = true;
+    sink.add(potBody);
+    const potLid = new THREE.Mesh(new THREE.CylinderGeometry(pr * 1.03, pr * 1.03, 0.02, 14), mats.darkSteel);
+    potLid.position.set(px, 2.015 + ph, -0.42);
+    sink.add(potLid);
+  }
+  // Tall Shaoxing wine & dark soy bottles beside pots
+  const wineCols = [0x4c2b1c, 0x8b4a1f, 0xc98c2b];
+  wineCols.forEach((wc, idx) => {
+    const btl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.034, 0.042, 0.24, 10),
+      new THREE.MeshStandardMaterial({ color: wc, roughness: 0.26 })
+    );
+    btl.position.set(0.30 + idx * 0.11, 2.12, -0.42);
+    sink.add(btl);
+  });
+  // Charcoal magnetic rail + hanging wok ladle, skimmer & spatula above sink backsplash
+  sink.add(shadowBox(1.06, 0.045, 0.03, mats.charcoalFrame, 0, 1.56, -0.54));
+  for (let u = 0; u < 4; u++) {
+    const ux = -0.38 + u * 0.25;
+    sink.add(shadowBox(0.016, 0.24, 0.012, mats.stainlessSteel, ux, 1.42, -0.53));
+    const head = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.046, 0.046, 0.015, 10),
+      u % 2 === 0 ? mats.darkSteel : mats.brassSatin
+    );
+    head.rotation.x = Math.PI / 2;
+    head.position.set(ux, 1.29, -0.525);
+    sink.add(head);
+  }
   kitchenGroup.add(sink);
 
   // --- Hero Chinese Wok Range (X = -0.95, Z = -3.55) ---
   const wokRange = new THREE.Group();
   wokRange.position.set(-0.95, 0, -3.55);
+  // Brushed commercial steel cabinet + dark-steel front control fascia & heat backsplash!
   wokRange.add(shadowBox(1.88, 0.84, 0.96, mats.stainlessSteel, 0, 0.42, 0));
-  // Rear backsplash wall with brass water-cooling faucets
-  wokRange.add(shadowBox(1.88, 0.52, 0.08, mats.stainlessSteel, 0, 1.08, -0.44));
+  wokRange.add(shadowBox(1.89, 0.24, 0.04, mats.darkSteel, 0, 0.70, 0.47));
+  wokRange.add(shadowBox(1.86, 0.04, 0.94, mats.darkSteel, 0, 0.845, 0));
+  // Dark brushed-steel heat backsplash panel rising behind woks (dramatic contrast behind white chef hat!)
+  wokRange.add(shadowBox(1.88, 0.68, 0.08, mats.darkSteel, 0, 1.18, -0.44));
+  wokRange.add(shadowBox(1.90, 0.05, 0.14, mats.stainlessSteel, 0, 1.52, -0.42));
   // 2 Recessed Cast-Iron Wok Burner Rings
   for (const bx of [-0.40, 0.40]) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.036, 10, 22), mats.castIron);
     ring.rotation.x = Math.PI / 2;
-    ring.position.set(bx, 0.86, 0.0);
+    ring.position.set(bx, 0.87, 0.0);
     wokRange.add(ring);
     // Water spout behind burner
     wokRange.add(shadowBox(0.025, 0.025, 0.24, mats.brassSatin, bx, 1.18, -0.30));
     // Front gas valve control handles
     const valve = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.06, 12), mats.hydrantRed);
     valve.rotation.x = Math.PI / 2;
-    valve.position.set(bx, 0.70, 0.50);
+    valve.position.set(bx, 0.70, 0.51);
     wokRange.add(valve);
   }
   // 2 Blender Cast-Iron Hero Woks seated right in the burner rings!
   const wokLeft = assets.props.wokHero.clone(true);
-  wokLeft.position.set(-0.40, 0.87, 0.0);
+  wokLeft.position.set(-0.40, 0.88, 0.0);
   wokRange.add(wokLeft);
 
   const wokRight = assets.props.wokHero.clone(true);
-  wokRight.position.set(0.40, 0.87, 0.0);
+  wokRight.position.set(0.40, 0.88, 0.0);
   wokRight.rotation.y = 0.22;
   wokRange.add(wokRight);
 
-  // Front stainless rail & condiment tray
-  wokRange.add(shadowBox(1.86, 0.03, 0.03, mats.stainlessSteel, 0, 0.80, 0.54));
+  // Small seasoning bowls & oil ladle resting on range back ledge
+  for (let s = 0; s < 3; s++) {
+    const tin = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.042, 0.075, 10), mats.stainlessSteel);
+    tin.position.set(-0.78, 0.90, -0.26 + s * 0.16);
+    wokRange.add(tin);
+  }
+  // Front stainless rail & towel
+  wokRange.add(shadowBox(1.86, 0.03, 0.03, mats.darkSteel, 0, 0.80, 0.54));
   kitchenGroup.add(wokRange);
 
   // Upgraded Kitchen Tier Add-ons (toggleable in P0!)
@@ -522,8 +745,8 @@ export function buildRestaurantDiorama(
   kitchenUpgradeGroup.add(extraWok);
   // Stainless double-tier pass-through warming bridge
   kitchenUpgradeGroup.add(shadowBox(3.4, 0.04, 0.32, mats.stainlessSteel, -1.65, 1.54, -1.25));
-  kitchenUpgradeGroup.add(shadowBox(0.04, 0.50, 0.04, mats.stainlessSteel, -3.3, 1.29, -1.25));
-  kitchenUpgradeGroup.add(shadowBox(0.04, 0.50, 0.04, mats.stainlessSteel, 0.0, 1.29, -1.25));
+  kitchenUpgradeGroup.add(shadowBox(0.04, 0.50, 0.04, mats.darkSteel, -3.3, 1.29, -1.25));
+  kitchenUpgradeGroup.add(shadowBox(0.04, 0.50, 0.04, mats.darkSteel, 0.0, 1.29, -1.25));
   // Brass utensil rail with hanging copper saucepans above prep
   kitchenUpgradeGroup.add(shadowBox(1.6, 0.025, 0.025, mats.brassSatin, 1.15, 2.02, -4.18));
   for (let i = 0; i < 4; i++) {
@@ -538,10 +761,13 @@ export function buildRestaurantDiorama(
   const hood = new THREE.Group();
   hood.position.set(-0.95, 2.38, -3.58);
   hood.add(shadowBox(2.26, 0.44, 1.16, mats.stainlessSteel, 0, 0, 0));
+  // Dark-steel architectural hood trim lip & flue collar (gives real metallic silhouette!)
+  hood.add(shadowBox(2.30, 0.06, 1.20, mats.darkSteel, 0, -0.20, 0));
+  hood.add(shadowBox(2.30, 0.05, 1.20, mats.darkSteel, 0, 0.21, 0));
   // Sloped upper flue duct rising to cutaway top
-  hood.add(shadowBox(0.86, 0.85, 0.56, mats.stainlessSteel, 0, 0.62, -0.22));
+  hood.add(shadowBox(0.86, 0.85, 0.56, mats.darkSteel, 0, 0.62, -0.22));
   // Angled baffle grease filters inside hood
-  const filterMat = new THREE.MeshStandardMaterial({ color: 0x9aa2a8, roughness: 0.38, metalness: 0.78 });
+  const filterMat = new THREE.MeshStandardMaterial({ color: 0x6f7880, roughness: 0.36, metalness: 0.80 });
   for (let i = -2; i <= 2; i++) {
     const flt = shadowBox(0.36, 0.30, 0.03, filterMat, i * 0.41, -0.02, -0.40);
     flt.rotation.x = 0.48;
@@ -551,31 +777,41 @@ export function buildRestaurantDiorama(
   const hoodStripMat = new THREE.MeshStandardMaterial({
     color: 0xfff8e8,
     emissive: new THREE.Color(0xfff0cc),
-    emissiveIntensity: 1.2,
+    emissiveIntensity: 1.0,
   });
-  registerEmissive(hoodStripMat, 1.1, 2.2);
-  hood.add(shadowBox(1.85, 0.03, 0.08, hoodStripMat, 0, -0.21, 0.25));
+  registerEmissive(hoodStripMat, 0.9, 2.2);
+  hood.add(shadowBox(1.85, 0.03, 0.08, hoodStripMat, 0, -0.22, 0.25));
   kitchenGroup.add(hood);
 
-  // --- Prep Table + Bamboo Steamer Stack + Ingredients (X = +1.15, Z = -3.65) ---
+  // --- Prep Table + Bamboo Steamer Stack + Ingredients + Double Spice Shelf (X = +1.15, Z = -3.65) ---
   const prep = new THREE.Group();
   prep.position.set(1.15, 0, -3.65);
   prep.add(shadowBox(1.62, 0.06, 0.86, mats.stainlessSteel, 0, 0.88, 0));
+  prep.add(shadowBox(1.62, 0.14, 0.04, mats.darkSteel, 0, 0.97, -0.41));
   for (const lx of [-0.74, 0.74]) {
     for (const lz of [-0.36, 0.36]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.86, 10), mats.stainlessSteel);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.86, 10), mats.darkSteel);
       leg.position.set(lx, 0.43, lz);
       prep.add(leg);
     }
   }
-  prep.add(shadowBox(1.52, 0.04, 0.74, mats.stainlessSteel, 0, 0.24, 0));
+  prep.add(shadowBox(1.52, 0.04, 0.74, mats.darkSteel, 0, 0.24, 0));
+  // Lower shelf stainless mixing bowls & veggie basket
+  prep.add(shadowBox(0.46, 0.22, 0.38, redCrateMat, -0.36, 0.37, 0));
+  for (let mb = 0; mb < 2; mb++) {
+    const mixBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.09, 0.11, 14), mats.stainlessSteel);
+    mixBowl.position.set(0.32 + mb * 0.28, 0.315, 0.04);
+    prep.add(mixBowl);
+  }
+  // Red kitchen dish towel draped over right front rail
+  prep.add(shadowBox(0.24, 0.22, 0.035, dishTowelMat, 0.56, 0.75, 0.44));
 
   // Blender 3-Tier Bamboo Steamer on left side of prep counter
   const steamer = assets.props.steamerHero.clone(true);
-  steamer.position.set(-0.10, 0.91, 0.0);
+  steamer.position.set(-0.14, 0.91, 0.02);
   prep.add(steamer);
 
-  // Wooden Butcher Chopping Block + Cleaver + Fresh Veggies
+  // Wooden Butcher Chopping Block + Cleaver + Chopped Green Scallions & Chili Prep Bowl!
   prep.add(shadowBox(0.46, 0.045, 0.34, mats.woodTableOak, 0.44, 0.93, 0.06));
   const cleaverBlade = shadowBox(0.16, 0.008, 0.085, mats.stainlessSteel, 0.48, 0.96, 0.08);
   cleaverBlade.rotation.y = 0.35;
@@ -585,26 +821,62 @@ export function buildRestaurantDiorama(
   cleaverHandle.rotation.y = 0.35;
   cleaverHandle.position.set(0.36, 0.965, 0.12);
   prep.add(cleaverHandle);
-  // Condiment jars & spice rack along rear edge
-  const spiceColors = [0x9c281c, 0xc78928, 0x3b261c, 0x5c7d3c, 0xe8d9b8];
+  // Fresh sliced green scallions & carrot chunks on chopping board
+  for (let sc = 0; sc < 4; sc++) {
+    const scallion = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.11, 6), veggieGreenMat);
+    scallion.rotation.z = Math.PI / 2;
+    scallion.rotation.y = 0.2 + sc * 0.18;
+    scallion.position.set(0.30 + sc * 0.03, 0.962, -0.02 + (sc % 2) * 0.04);
+    prep.add(scallion);
+  }
+  // Condiment jars & chili oil jars along rear edge
+  const spiceColors = [0x9c281c, 0xc78928, 0x3b261c, 0x5c7d3c, 0xd8a852];
   spiceColors.forEach((col, i) => {
     const jar = new THREE.Mesh(
       new THREE.CylinderGeometry(0.042, 0.042, 0.12, 12),
       new THREE.MeshStandardMaterial({ color: col, roughness: 0.35 })
     );
-    jar.position.set(-0.55 + i * 0.13, 0.97, -0.30);
+    jar.position.set(-0.58 + i * 0.13, 0.97, -0.28);
     jar.castShadow = true;
     prep.add(jar);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.02, 12), mats.hydrantRed);
+    lid.position.set(-0.58 + i * 0.13, 1.04, -0.28);
+    prep.add(lid);
   });
-  // Overhead stainless wall shelf above prep station
-  prep.add(shadowBox(1.55, 0.04, 0.34, mats.stainlessSteel, 0, 1.88, -0.45));
+
+  // Double-Tier Overhead Stainless Wall Shelves above prep station (completely fills bare upper-right kitchen wall!)
+  prep.add(shadowBox(1.55, 0.045, 0.34, mats.darkSteel, 0, 1.82, -0.45));
+  prep.add(shadowBox(1.20, 0.045, 0.30, mats.darkSteel, -0.18, 2.38, -0.46));
   for (let i = 0; i < 4; i++) {
     const bowl = assets.dishParts['bowl_ceramic']?.clone(true);
     if (bowl) {
-      bowl.position.set(-0.48 + i * 0.24, 1.90, -0.45);
+      bowl.position.set(-0.50 + i * 0.24, 1.84, -0.44);
       prep.add(bowl);
     }
   }
+  // Upper shelf stacked red spice tins + extra bamboo steamer basket + ceramic tea jar
+  for (let t = 0; t < 3; t++) {
+    const tin = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.052, 0.052, 0.15, 12),
+      t === 0 ? mats.hydrantRed : t === 1 ? mats.brassSatin : mats.awningFabric
+    );
+    tin.position.set(-0.58 + t * 0.15, 2.48, -0.44);
+    prep.add(tin);
+  }
+  const extraSteamer = assets.props.steamerHero.clone(true);
+  extraSteamer.position.set(0.14, 2.40, -0.44);
+  extraSteamer.scale.setScalar(0.82);
+  prep.add(extraSteamer);
+
+  // Retro Red-Rimmed Kitchen Wall Clock at top-right of prep wall!
+  const clockRim = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.05, 20), mats.hydrantRed);
+  clockRim.rotation.x = Math.PI / 2;
+  clockRim.position.set(0.84, 2.66, -0.56);
+  prep.add(clockRim);
+  const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.185, 20), mats.clockFaceMat);
+  clockFace.position.set(0.84, 2.66, -0.53);
+  prep.add(clockFace);
+
   kitchenGroup.add(prep);
 
   // =========================================================
@@ -613,17 +885,24 @@ export function buildRestaurantDiorama(
   const storageGroup = new THREE.Group();
   root.add(storageGroup);
 
-  // Partition divider stub separating kitchen from storage nook
+  // Partition divider stub separating kitchen from storage nook + crisp dark walnut top cap & hanging strainer
   storageGroup.add(shadowBox(0.14, 2.35, 1.65, mats.kitchenWallTile, 2.52, 1.175, -3.45));
+  storageGroup.add(shadowBox(0.18, 0.05, 1.69, mats.cutawayCap, 2.52, 2.365, -3.45));
+  // Hanging stainless colander & bamboo brush on kitchen side of partition wall
+  const strainerRim = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.015, 8, 16), mats.darkSteel);
+  strainerRim.rotation.y = Math.PI / 2;
+  strainerRim.position.set(2.43, 1.68, -3.15);
+  storageGroup.add(strainerRim);
+  storageGroup.add(shadowBox(0.02, 0.24, 0.025, mats.woodTableOak, 2.43, 1.68, -3.46));
 
-  // Heavy-duty stainless shelving unit along back wall (X = 3.55, Z = -3.88)
+  // Heavy-duty stainless shelving unit along back wall (X = 3.45, Z = -3.85)
   const makeStorageRack = (x: number, z: number, rotY = 0) => {
     const rack = new THREE.Group();
     rack.position.set(x, 0, z);
     rack.rotation.y = rotY;
     for (const px of [-0.62, 0.62]) {
       for (const pz of [-0.24, 0.24]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.95, 8), mats.stainlessSteel);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.95, 8), mats.darkSteel);
         post.position.set(px, 0.975, pz);
         rack.add(post);
       }
@@ -649,23 +928,60 @@ export function buildRestaurantDiorama(
   // Cardboard boxes & produce crates on middle/top shelves
   storageGroup.add(shadowBox(0.42, 0.32, 0.38, mats.cardboardBox, 3.10, 0.96, -3.85));
   storageGroup.add(shadowBox(0.46, 0.28, 0.38, mats.cardboardBox, 3.68, 0.94, -3.84));
-  const crateMat = new THREE.MeshStandardMaterial({ color: 0x3b694f, roughness: 0.72 });
-  storageGroup.add(shadowBox(0.46, 0.26, 0.38, crateMat, 3.16, 1.53, -3.85));
-  // Cooking oil & soy sauce jugs
+  storageGroup.add(shadowBox(0.46, 0.26, 0.38, greenCrateMat, 3.16, 1.53, -3.85));
+  // Cooking oil & soy sauce jugs + top shelf extra cardboard dry goods
   const oilMat = new THREE.MeshStandardMaterial({ color: 0xd9a136, roughness: 0.25 });
   for (let i = 0; i < 3; i++) {
     storageGroup.add(shadowBox(0.14, 0.28, 0.14, oilMat, 3.58 + i * 0.17, 1.54, -3.85));
   }
+  storageGroup.add(shadowBox(0.52, 0.30, 0.40, mats.cardboardBox, 3.16, 2.09, -3.85));
+  storageGroup.add(shadowBox(0.44, 0.24, 0.38, redCrateMat, 3.74, 2.06, -3.85));
 
-  // Compact white upright storage freezer against right wall (X = 4.65, Z = -2.45)
+  // Commercial Brushed-Steel Upright Chiller (replaces plain white freezer box!)
   const freezer = new THREE.Group();
   freezer.position.set(4.65, 0, -2.55);
-  freezer.add(shadowBox(0.76, 1.62, 0.86, mats.ceramicWhite, 0, 0.81, 0));
-  freezer.add(shadowBox(0.04, 0.46, 0.03, mats.stainlessSteel, -0.40, 1.02, 0.26));
+  freezer.add(shadowBox(0.76, 1.72, 0.88, mats.stainlessSteel, 0, 0.86, 0));
+  // Dark steel trim, vent louver grille, gasket seam, vertical handle & glowing temp LED
+  freezer.add(shadowBox(0.78, 0.05, 0.90, mats.darkSteel, 0, 1.72, 0));
+  freezer.add(shadowBox(0.04, 0.22, 0.74, mats.charcoalFrame, -0.385, 1.56, 0));
+  freezer.add(shadowBox(0.05, 0.06, 0.16, ledGreenMat, -0.39, 1.56, -0.22));
+  freezer.add(shadowBox(0.03, 1.38, 0.78, mats.darkSteel, -0.375, 0.74, 0));
+  freezer.add(shadowBox(0.035, 1.30, 0.72, mats.stainlessSteel, -0.385, 0.74, 0));
+  freezer.add(shadowBox(0.045, 0.52, 0.04, mats.castIron, -0.415, 0.92, 0.26));
+  // Delivery checklist & sticky notes magnetized on chiller door
+  const chillerNotes = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.46), mats.fridgeNotesMat);
+  chillerNotes.position.set(-0.408, 1.06, -0.10);
+  chillerNotes.rotation.y = -Math.PI / 2;
+  freezer.add(chillerNotes);
+  // Stacked red produce crate with peeking fresh bok choy & carrots + carton on top of chiller!
+  freezer.add(shadowBox(0.48, 0.24, 0.42, redCrateMat, -0.04, 1.86, 0.16));
+  for (let v = 0; v < 4; v++) {
+    const greens = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), veggieGreenMat);
+    greens.position.set(-0.14 + (v % 2) * 0.14, 2.00, 0.06 + Math.floor(v / 2) * 0.16);
+    greens.scale.set(1.2, 0.7, 1.0);
+    freezer.add(greens);
+  }
+  const carrot = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.16, 8), carrotMat);
+  carrot.rotation.z = 1.1;
+  carrot.position.set(0.08, 2.01, 0.22);
+  freezer.add(carrot);
+  freezer.add(shadowBox(0.42, 0.28, 0.34, mats.cardboardBox, 0.02, 1.88, -0.24));
   storageGroup.add(freezer);
 
-  // Floor stacked produce box next to rack
+  // Classic Red Commercial Fire Extinguisher mounted on right storage wall
+  const fireExt = new THREE.Group();
+  fireExt.position.set(4.96, 1.02, -1.68);
+  const extCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.42, 12), mats.hydrantRed);
+  extCyl.castShadow = true;
+  fireExt.add(extCyl);
+  const extTop = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.055, 0.07, 10), mats.charcoalFrame);
+  extTop.position.y = 0.24;
+  fireExt.add(extTop);
+  storageGroup.add(fireExt);
+
+  // Floor stacked produce box & extra Jasmine Rice sack next to rack
   storageGroup.add(shadowBox(0.48, 0.34, 0.42, mats.cardboardBox, 4.55, 0.17, -3.72));
+  storageGroup.add(shadowBox(0.44, 0.22, 0.36, mats.riceSackMat, 4.55, 0.45, -3.72));
 
   // =========================================================
   // 7. CASHIER & TAKEOUT AREA (Front-Right, X = 2.8..5.0, Z = -0.3..3.1)
@@ -808,10 +1124,19 @@ export function buildRestaurantDiorama(
       soy.scale.setScalar(1.05);
       g.add(soy);
     }
-    // Red soy cap accent
+    // Red soy cap accent + classic red chili oil ceramic pot
     const soyCap = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.016, 0.022, 10), mats.hydrantRed);
     soyCap.position.set(tw * 0.34, th + 0.115, -td * 0.28);
     g.add(soyCap);
+
+    const chiliPot = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.029, 0.052, 10), mats.hydrantRed);
+    chiliPot.position.set(tw * 0.34 - 0.075, th + 0.026, -td * 0.28);
+    chiliPot.castShadow = true;
+    g.add(chiliPot);
+    const chiliSpoon = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.04, 6), mats.brassSatin);
+    chiliSpoon.rotation.z = -0.45;
+    chiliSpoon.position.set(tw * 0.34 - 0.062, th + 0.062, -td * 0.28);
+    g.add(chiliSpoon);
 
     // Wooden napkin box
     g.add(shadowBox(0.11, 0.065, 0.08, mats.woodTableWalnut, tw * 0.30, th + 0.032, td * 0.26));
