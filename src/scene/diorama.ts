@@ -9,6 +9,13 @@ import {
   type ToppingType,
 } from './dishes';
 
+export type StationHit =
+  | { kind: 'sink' }
+  | { kind: 'fridge' }
+  | { kind: 'wok'; index: number }
+  | { kind: 'pass' }
+  | { kind: 'table'; index: number };
+
 export interface TableSlot {
   id: number;
   center: THREE.Vector3;
@@ -21,6 +28,7 @@ export interface TableSlot {
   group: THREE.Group;
   chairAnchors: THREE.Group[];
   dishMount: THREE.Group;
+  teaPot: THREE.Group;
   isExpansion?: boolean;
 }
 
@@ -28,6 +36,7 @@ export interface DioramaController {
   root: THREE.Group;
   tableSlots: TableSlot[];
   passDishMount: THREE.Group;
+  interactiveTargets: THREE.Object3D[];
   setDoorAngle: (rad: number) => void;
   setFurnitureStyle: (style: 'classic' | 'bistro') => void;
   setExpansion: (expanded: boolean) => void;
@@ -45,7 +54,14 @@ export interface DioramaController {
   ) => void;
   clearTableDish: (tableIndex: number) => void;
   placeDirtyDishesOnTable: (tableIndex: number) => void;
+  setTableTea: (tableIndex: number, visible: boolean) => void;
   setPassDish: (recipe: RecipeDef | null) => void;
+  setPassCleanCount: (count: number) => void;
+  setSinkDirtyCount: (count: number) => void;
+  setSinkWashing: (active: boolean, phase: number) => void;
+  setWokContent: (wokIndex: number, recipe: RecipeDef | null) => void;
+  setWokMotion: (wokIndex: number, tossY: number, tiltX: number) => void;
+  setFridgePulse: (amount: number) => void;
   setNightFactor: (t: number) => void;
   getActiveWok: () => THREE.Object3D;
 }
@@ -73,6 +89,16 @@ export function buildRestaurantDiorama(
 ): DioramaController {
   const root = new THREE.Group();
   root.name = 'FortuneWokDiorama';
+
+  const interactiveTargets: THREE.Object3D[] = [];
+  const tagStation = (obj: THREE.Object3D, hit: StationHit) => {
+    obj.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        child.userData.stationHit = hit;
+      }
+    });
+    interactiveTargets.push(obj);
+  };
 
   const nightEmissives: Array<{ mat: THREE.MeshStandardMaterial; day: number; night: number }> = [];
   const registerEmissive = (mat: THREE.MeshStandardMaterial, day: number, night: number) => {
@@ -556,12 +582,15 @@ export function buildRestaurantDiorama(
     tk.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.05;
     kitchenGroup.add(tk);
   }
-  // Stacked warm ceramic serving plates on left pass-through counter
-  for (let p = 0; p < 5; p++) {
+  // Stacked warm ceramic serving plates on left pass-through counter (live cleanPlates stack!)
+  const passCleanPlates: THREE.Mesh[] = [];
+  for (let p = 0; p < 9; p++) {
     const plt = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.10, 0.018, 16), mats.ceramicWhite);
-    plt.position.set(-3.75, 1.07 + p * 0.018, -1.24);
+    plt.position.set(-3.75, 1.07 + p * 0.019, -1.24);
     plt.castShadow = true;
+    plt.visible = p < 5;
     kitchenGroup.add(plt);
+    passCleanPlates.push(plt);
   }
   // Small brass service call bell on pass counter
   const callBell = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mats.brassSatin);
@@ -592,6 +621,14 @@ export function buildRestaurantDiorama(
   passDishMount.position.set(-0.75, 1.06, -1.25);
   kitchenGroup.add(passDishMount);
   passDishMount.add(dishComposer.compose('kung_pao'));
+  // Invisible click collider over pass counter dish zone
+  const passHitBox = new THREE.Mesh(
+    new THREE.BoxGeometry(1.1, 0.55, 0.65),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  passHitBox.position.set(-0.75, 1.28, -1.25);
+  kitchenGroup.add(passHitBox);
+  tagStation(passHitBox, { kind: 'pass' });
 
   // Shared kitchen detail materials
   const ledGreenMat = new THREE.MeshStandardMaterial({
@@ -625,6 +662,7 @@ export function buildRestaurantDiorama(
   fridge.add(shadowBox(0.48, 0.30, 0.44, mats.cardboardBox, -0.22, 2.36, -0.04));
   fridge.add(shadowBox(0.42, 0.24, 0.40, redCrateMat, 0.28, 2.33, 0.02));
   kitchenGroup.add(fridge);
+  tagStation(fridge, { kind: 'fridge' });
 
   // --- Double-Basin Stainless Prep Sink (X = -2.95, Z = -3.68) ---
   const sink = new THREE.Group();
@@ -651,6 +689,46 @@ export function buildRestaurantDiorama(
   const soapBottle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.15, 10), veggieGreenMat);
   soapBottle.position.set(0.48, 0.985, -0.26);
   sink.add(soapBottle);
+
+  // Dynamic 3D Dirty Plate Stack right inside the sink basin (grows/shrinks with dirtyPlates!)
+  const dirtyPlateMat = new THREE.MeshStandardMaterial({ color: 0xe9dfd0, roughness: 0.42 });
+  const sinkDirtyPlates: THREE.Mesh[] = [];
+  for (let dp = 0; dp < 6; dp++) {
+    const pMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.115, 0.022, 16), dirtyPlateMat);
+    pMesh.position.set(0.24 + (dp % 2 === 0 ? -0.02 : 0.025), 0.92 + dp * 0.028, 0.02);
+    pMesh.rotation.z = (dp % 2 === 0 ? 1 : -1) * 0.08;
+    pMesh.castShadow = true;
+    pMesh.visible = false;
+    sink.add(pMesh);
+    sinkDirtyPlates.push(pMesh);
+  }
+
+  // Animated 3D Running Faucet Water Stream + Sudsy Soap Foam (visible during live dishwashing!)
+  const sinkWaterStream = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.018, 0.028, 0.36, 10),
+    new THREE.MeshStandardMaterial({
+      color: 0xa6e1ff,
+      emissive: new THREE.Color(0x5ac4f2),
+      emissiveIntensity: 0.45,
+      transparent: true,
+      opacity: 0.78,
+      roughness: 0.1,
+    })
+  );
+  sinkWaterStream.position.set(0, 1.09, -0.09);
+  sinkWaterStream.visible = false;
+  sink.add(sinkWaterStream);
+
+  const sinkFoamGroup = new THREE.Group();
+  const foamMat = new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.3, emissive: new THREE.Color(0x8fd6f2), emissiveIntensity: 0.2 });
+  for (let f = 0; f < 6; f++) {
+    const fm = new THREE.Mesh(new THREE.SphereGeometry(0.065 + (f % 3) * 0.02, 10, 8), foamMat);
+    fm.position.set(0.14 + (f - 2.5) * 0.09, 0.92 + (f % 2) * 0.04, (f % 3 - 1) * 0.08);
+    sinkFoamGroup.add(fm);
+  }
+  sinkFoamGroup.visible = false;
+  sink.add(sinkFoamGroup);
+
   // Stacked ceramic bowls on sink drainboard
   for (let b = 0; b < 3; b++) {
     const bowl = assets.dishParts['bowl_ceramic']?.clone(true);
@@ -697,6 +775,7 @@ export function buildRestaurantDiorama(
     sink.add(head);
   }
   kitchenGroup.add(sink);
+  tagStation(sink, { kind: 'sink' });
 
   // --- Hero Chinese Wok Range (X = -0.95, Z = -3.55) ---
   const wokRange = new THREE.Group();
@@ -722,15 +801,27 @@ export function buildRestaurantDiorama(
     valve.position.set(bx, 0.70, 0.51);
     wokRange.add(valve);
   }
-  // 2 Blender Cast-Iron Hero Woks seated right in the burner rings!
+  // 2 Blender Cast-Iron Hero Woks seated right in the burner rings + live sizzling food mounts!
   const wokLeft = assets.props.wokHero.clone(true);
   wokLeft.position.set(-0.40, 0.88, 0.0);
+  const wokFoodLeft = new THREE.Group();
+  wokFoodLeft.position.set(0, 0.045, 0);
+  wokLeft.add(wokFoodLeft);
   wokRange.add(wokLeft);
+  tagStation(wokLeft, { kind: 'wok', index: 0 });
 
   const wokRight = assets.props.wokHero.clone(true);
   wokRight.position.set(0.40, 0.88, 0.0);
   wokRight.rotation.y = 0.22;
+  const wokFoodRight = new THREE.Group();
+  wokFoodRight.position.set(0, 0.045, 0);
+  wokRight.add(wokFoodRight);
   wokRange.add(wokRight);
+  tagStation(wokRight, { kind: 'wok', index: 1 });
+
+  const wokMeshes = [wokLeft, wokRight];
+  const wokFoodMounts = [wokFoodLeft, wokFoodRight];
+  const wokBaseY = 0.88;
 
   // Small seasoning bowls & oil ladle resting on range back ledge
   for (let s = 0; s < 3; s++) {
@@ -1199,6 +1290,25 @@ export function buildRestaurantDiorama(
     dishMount.position.set(0, th, 0);
     g.add(dishMount);
 
+    // Hot Oolong Celadon Teapot on tabletop (pops in when player pours tea!)
+    const teaPot = new THREE.Group();
+    teaPot.position.set(-tw * 0.28, th, -td * 0.22);
+    const potMat = new THREE.MeshStandardMaterial({ color: 0x5f967c, roughness: 0.28, metalness: 0.08 });
+    const potBody = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), potMat);
+    potBody.scale.set(1.05, 0.82, 1.05);
+    potBody.position.y = 0.045;
+    potBody.castShadow = true;
+    teaPot.add(potBody);
+    const potKnob = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), mats.brassSatin);
+    potKnob.position.y = 0.095;
+    teaPot.add(potKnob);
+    const potSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.013, 0.06, 8), potMat);
+    potSpout.rotation.z = -0.82;
+    potSpout.position.set(0.055, 0.058, 0);
+    teaPot.add(potSpout);
+    teaPot.visible = false;
+    g.add(teaPot);
+
     // Sculpted Blender Pendant Lamp centered above the table
     const pendant = assets.props.pendantLamp.clone(true);
     pendant.position.set(0, 2.52, 0);
@@ -1206,6 +1316,7 @@ export function buildRestaurantDiorama(
     g.add(pendant);
 
     diningGroup.add(g);
+    tagStation(g, { kind: 'table', index: id });
 
     return {
       id,
@@ -1215,6 +1326,7 @@ export function buildRestaurantDiorama(
       group: g,
       chairAnchors,
       dishMount,
+      teaPot,
       isExpansion,
     };
   };
@@ -1250,6 +1362,7 @@ export function buildRestaurantDiorama(
     while (slot.dishMount.children.length > 0) {
       slot.dishMount.remove(slot.dishMount.children[0]);
     }
+    slot.teaPot.visible = false;
   }
 
   function placeDishOnTable(
@@ -1259,7 +1372,9 @@ export function buildRestaurantDiorama(
   ) {
     const slot = tableSlots[tableIndex];
     if (!slot) return;
-    clearTableDish(tableIndex);
+    while (slot.dishMount.children.length > 0) {
+      slot.dishMount.remove(slot.dishMount.children[0]);
+    }
     const dish = dishComposer.compose(dishId, overrides);
     dish.scale.setScalar(1.18); // slightly heightened miniature legibility
     slot.dishMount.add(dish);
@@ -1283,6 +1398,11 @@ export function buildRestaurantDiorama(
     }
   }
 
+  function setTableTea(tableIndex: number, visible: boolean) {
+    const slot = tableSlots[tableIndex];
+    if (slot) slot.teaPot.visible = visible;
+  }
+
   function setPassDish(recipe: RecipeDef | null) {
     while (passDishMount.children.length > 0) {
       passDishMount.remove(passDishMount.children[0]);
@@ -1291,6 +1411,55 @@ export function buildRestaurantDiorama(
     const dish = dishComposer.composeRecipe(recipe);
     dish.scale.setScalar(1.18);
     passDishMount.add(dish);
+  }
+
+  function setPassCleanCount(count: number) {
+    passCleanPlates.forEach((m, idx) => {
+      m.visible = idx < count;
+    });
+  }
+
+  function setSinkDirtyCount(count: number) {
+    sinkDirtyPlates.forEach((m, idx) => {
+      m.visible = idx < count;
+    });
+  }
+
+  function setSinkWashing(active: boolean, phase: number) {
+    sinkWaterStream.visible = active;
+    sinkFoamGroup.visible = active;
+    if (active) {
+      const pulse = 0.85 + Math.sin(phase * 18) * 0.18;
+      sinkWaterStream.scale.set(pulse, 1, pulse);
+      sinkFoamGroup.children.forEach((c, idx) => {
+        const s = 0.78 + Math.sin(phase * 12 + idx * 1.4) * 0.28;
+        c.scale.setScalar(s);
+        c.position.y = 0.91 + Math.abs(Math.sin(phase * 8 + idx)) * 0.07;
+      });
+    }
+  }
+
+  function setWokContent(wokIndex: number, recipe: RecipeDef | null) {
+    const mount = wokFoodMounts[wokIndex];
+    if (!mount) return;
+    while (mount.children.length > 0) mount.remove(mount.children[0]);
+    if (!recipe) return;
+    const food = dishComposer.composeRecipe(recipe);
+    food.scale.setScalar(0.68);
+    mount.add(food);
+  }
+
+  function setWokMotion(wokIndex: number, tossY: number, tiltX: number) {
+    const w = wokMeshes[wokIndex];
+    if (!w) return;
+    w.position.y = wokBaseY + tossY;
+    w.rotation.x = tiltX;
+  }
+
+  function setFridgePulse(amount: number) {
+    const sx = 1 + amount * 0.045;
+    const sy = 1 - amount * 0.035;
+    fridge.scale.set(sx, sy, sx);
   }
 
   placeDishOnTable(0, 'cheese_fried_dumplings');
@@ -1302,6 +1471,7 @@ export function buildRestaurantDiorama(
     root,
     tableSlots,
     passDishMount,
+    interactiveTargets,
     setDoorAngle(rad: number) {
       doorPivot.rotation.y = rad;
     },
@@ -1355,7 +1525,14 @@ export function buildRestaurantDiorama(
     placeDishOnTable,
     clearTableDish,
     placeDirtyDishesOnTable,
+    setTableTea,
     setPassDish,
+    setPassCleanCount,
+    setSinkDirtyCount,
+    setSinkWashing,
+    setWokContent,
+    setWokMotion,
+    setFridgePulse,
     setNightFactor(t: number) {
       nightEmissives.forEach((e) => {
         e.mat.emissiveIntensity = THREE.MathUtils.lerp(e.day, e.night, t);
