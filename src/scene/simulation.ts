@@ -25,6 +25,12 @@ import {
   type TwistKind,
 } from './dishes';
 import { createExpressionBank, type ExpressionBank, type ExpressionId } from './expressions';
+import {
+  createStandee25D,
+  updateStandee25D,
+  type CastStyle,
+  type Standee25D,
+} from './standee25d';
 import { sfx } from '../audio/sfx';
 
 export type StationAction =
@@ -139,7 +145,12 @@ interface SkinnedRig {
   bones: Record<string, BoneEntry>;
   contactShadow: THREE.Mesh;
   curHipsDrop: number;
+  meshes3d: THREE.Object3D[];
+  standee: Standee25D;
 }
+
+let _activeCastStyle: CastStyle = '25d';
+let _activeCamAz = -0.56;
 
 const _tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 const _tmpQuat = new THREE.Quaternion();
@@ -207,8 +218,13 @@ function getContactShadowMaterial(): THREE.MeshBasicMaterial {
 
 const _contactShadowGeo = new THREE.PlaneGeometry(1, 1);
 
-function extractSkinnedRig(model: THREE.Object3D): SkinnedRig {
+function extractSkinnedRig(
+  model: THREE.Object3D,
+  charId: CharacterId,
+  spriteTex: THREE.Texture
+): SkinnedRig {
   const bones: Record<string, BoneEntry> = {};
+  const meshes3d: THREE.Object3D[] = [];
   const clayBump = getClayBumpTexture();
 
   model.traverse((o) => {
@@ -225,6 +241,7 @@ function extractSkinnedRig(model: THREE.Object3D): SkinnedRig {
     }
     if ((o as THREE.Mesh).isMesh) {
       const mesh = o as THREE.Mesh;
+      meshes3d.push(mesh);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
@@ -259,7 +276,17 @@ function extractSkinnedRig(model: THREE.Object3D): SkinnedRig {
   contactShadow.renderOrder = 2;
   model.add(contactShadow);
 
-  return { root: model, bones, contactShadow, curHipsDrop: 0 };
+  const standee = createStandee25D(charId, spriteTex);
+  model.add(standee.group);
+
+  // Sync initial visibility with active cast style (default: '25d'!)
+  const use25d = _activeCastStyle === '25d';
+  meshes3d.forEach((m) => {
+    m.visible = !use25d;
+  });
+  standee.group.visible = use25d;
+
+  return { root: model, bones, contactShadow, curHipsDrop: 0, meshes3d, standee };
 }
 
 function setBoneDelta(
@@ -298,9 +325,18 @@ type PoseMode =
 
 function applySkinnedPose(rig: SkinnedRig, mode: PoseMode, phase: number, dt: number) {
   const lerp = Math.min(1, dt * 12);
+  const isSeated = mode === 'sit_eat' || mode === 'sit_shock' || mode === 'sit_yum' || mode === 'sit_wait';
+
+  if (_activeCastStyle === '25d') {
+    rig.contactShadow.position.z = THREE.MathUtils.lerp(rig.contactShadow.position.z, 0.02, lerp);
+    rig.contactShadow.scale.x = THREE.MathUtils.lerp(rig.contactShadow.scale.x, isSeated ? 0.48 : 0.62, lerp);
+    rig.contactShadow.scale.y = THREE.MathUtils.lerp(rig.contactShadow.scale.y, isSeated ? 0.36 : 0.44, lerp);
+    updateStandee25D(rig.standee, rig.root.rotation.y, _activeCamAz, mode, phase, dt);
+    return;
+  }
+
   const B = rig.bones;
 
-  const isSeated = mode === 'sit_eat' || mode === 'sit_shock' || mode === 'sit_yum' || mode === 'sit_wait';
   rig.contactShadow.position.z = THREE.MathUtils.lerp(rig.contactShadow.position.z, isSeated ? 0.24 : 0.02, lerp);
   rig.contactShadow.scale.x = THREE.MathUtils.lerp(rig.contactShadow.scale.x, isSeated ? 0.42 : 0.54, lerp);
   rig.contactShadow.scale.y = THREE.MathUtils.lerp(rig.contactShadow.scale.y, isSeated ? 0.34 : 0.42, lerp);
@@ -659,6 +695,25 @@ export class RestaurantSimulation {
   private customers: CustomerAgent[] = [];
   private doorAngle = 0;
   private doorPos = new THREE.Vector3(-5.18, 0, 2.65);
+  private allRigs: SkinnedRig[] = [];
+
+  public setCastStyle(style: CastStyle) {
+    _activeCastStyle = style;
+    const use25d = style === '25d';
+    for (const rig of this.allRigs) {
+      rig.meshes3d.forEach((m) => {
+        m.visible = !use25d;
+      });
+      rig.standee.group.visible = use25d;
+      if (use25d) {
+        updateStandee25D(rig.standee, rig.root.rotation.y, _activeCamAz, 'idle', 0, 0.1);
+      }
+    }
+  }
+
+  public getCastStyle(): CastStyle {
+    return _activeCastStyle;
+  }
 
   constructor(
     assets: AssetBank,
@@ -677,16 +732,18 @@ export class RestaurantSimulation {
     chefModel.position.set(-1.35, 0, -2.68);
     chefModel.rotation.y = Math.PI;
     this.group.add(chefModel);
-    this.chefRig = extractSkinnedRig(chefModel);
+    this.chefRig = extractSkinnedRig(chefModel, 'chef', assets.charSprites.chef);
+    this.allRigs.push(this.chefRig);
     this.exprBank.applyToCharacter(chefModel, 'happy');
 
-    // 1b. Live 3D Sous-Chef Apprentice Xiao-Bao (hidden until hired via Upgrade Shop!)
+    // 1b. Live 3D/2.5D Sous-Chef Apprentice Xiao-Bao (hidden until hired via Upgrade Shop!)
     const sousModel = SkeletonUtils.clone(assets.chars.sous_chef);
     sousModel.position.set(-2.65, 0, -2.55);
     sousModel.rotation.y = Math.PI;
     sousModel.visible = false;
     this.group.add(sousModel);
-    this.sousRig = extractSkinnedRig(sousModel);
+    this.sousRig = extractSkinnedRig(sousModel, 'sous_chef', assets.charSprites.sous_chef);
+    this.allRigs.push(this.sousRig);
     this.exprBank.applyToCharacter(sousModel, 'happy');
 
     // 2. Waiter Ming + Walnut Tray
@@ -694,7 +751,8 @@ export class RestaurantSimulation {
     waiterModel.position.set(1.55, 0, -0.82);
     waiterModel.rotation.y = -Math.PI * 0.5;
     this.group.add(waiterModel);
-    this.waiterRig = extractSkinnedRig(waiterModel);
+    this.waiterRig = extractSkinnedRig(waiterModel, 'waiter', assets.charSprites.waiter);
+    this.allRigs.push(this.waiterRig);
     this.exprBank.applyToCharacter(waiterModel, 'happy');
 
     this.waiterTray = new THREE.Group();
@@ -714,11 +772,12 @@ export class RestaurantSimulation {
     // 3. NYC Delivery Rider Marcus (directly clickable!)
     const courierModel = SkeletonUtils.clone(assets.chars.courier);
     courierModel.position.set(-6.15, -0.04, -2.8);
+    this.group.add(courierModel);
+    this.courierRig = extractSkinnedRig(courierModel, 'courier', assets.charSprites.courier);
+    this.allRigs.push(this.courierRig);
     courierModel.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) o.userData.stationHit = { kind: 'courier' } as StationHit;
     });
-    this.group.add(courierModel);
-    this.courierRig = extractSkinnedRig(courierModel);
     this.exprBank.applyToCharacter(courierModel, 'happy');
 
     this.courierBag = new THREE.Group();
@@ -744,7 +803,8 @@ export class RestaurantSimulation {
     pool.forEach((sp, i) => {
       const m = SkeletonUtils.clone(assets.chars[sp.charId]);
       this.group.add(m);
-      const rig = extractSkinnedRig(m);
+      const rig = extractSkinnedRig(m, sp.charId, assets.charSprites[sp.charId]);
+      this.allRigs.push(rig);
       this.exprBank.applyToCharacter(m, 'happy');
       const r = STARTER_RECIPES[i % STARTER_RECIPES.length];
       this.customers.push({
@@ -1835,7 +1895,13 @@ export class RestaurantSimulation {
     return list;
   }
 
-  public update(dt: number, active: boolean) {
+  public update(dt: number, active: boolean, camAz = _activeCamAz) {
+    _activeCamAz = camAz;
+    if (_activeCastStyle === '25d' && (!active || this.prepPhase)) {
+      for (const rig of this.allRigs) {
+        rig.standee.group.rotation.y = _activeCamAz - rig.root.rotation.y;
+      }
+    }
     if (!active || this.prepPhase) return;
 
     for (let i = this.popups.length - 1; i >= 0; i--) {
