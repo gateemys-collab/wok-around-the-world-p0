@@ -19,7 +19,9 @@ export type StationHit =
   | { kind: 'supply_crate' }
   | { kind: 'parcel' }
   | { kind: 'chalkboard' }
-  | { kind: 'prep_board' };
+  | { kind: 'prep_board' }
+  | { kind: 'street_visitor' }
+  | { kind: 'tasting_guest' };
 
 export interface TableSlot {
   id: number;

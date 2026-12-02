@@ -12,10 +12,7 @@ import {
   FUSION_TWISTS,
   STOCK_CATALOG,
   evaluateFusionRecipe,
-  getBaseStockKey,
-  getRecipeFormulaIcons,
-  getTwistStockKey,
-  renderFormulaHtml,
+  getDishFlavorProfile,
   type BaseKind,
   type DishId,
   type MethodKind,
@@ -24,7 +21,12 @@ import {
   type TwistKind,
 } from './scene/dishes';
 import { AmbientEffects } from './scene/effects';
-import { RestaurantSimulation, type StationAction } from './scene/simulation';
+import {
+  RestaurantSimulation,
+  type SousRole,
+  type StationAction,
+  type WaiterRole,
+} from './scene/simulation';
 import { DishTurntableViewer } from './ui/dishViewer';
 import { renderIcon, type IconKey } from './ui/icons';
 import { sfx } from './audio/sfx';
@@ -429,7 +431,7 @@ async function bootstrap() {
   document.getElementById('btn-drawer-close')!.addEventListener('click', () => openDrawer(null));
 
   // =========================================================
-  // TAB 1: INTERACTIVE FUSION RECIPE LAB (Optional Toggleable Twist!)
+  // TAB 1: INTERACTIVE FUSION RECIPE LAB + 4-DIM FLAVOR + LIVE TASTING
   // =========================================================
   let labBase: BaseKind = 'dumpling';
   let labTwist: TwistKind = 'cheese';
@@ -441,6 +443,8 @@ async function bootstrap() {
   const dishPriceTag = document.getElementById('dish-price-tag')!;
   const dishTradDots = document.getElementById('dish-trad-dots')!;
   const dishLocalDots = document.getElementById('dish-local-dots')!;
+  const labFlavorGrid = document.getElementById('lab-flavor-grid')!;
+  const labTastingCard = document.getElementById('lab-tasting-card')!;
   const labBaseEl = document.getElementById('lab-base')!;
   const labTwistEl = document.getElementById('lab-twist')!;
   const labMethodEl = document.getElementById('lab-method')!;
@@ -449,18 +453,51 @@ async function bootstrap() {
 
   const makeDots = (n: number) => '●'.repeat(n) + '○'.repeat(Math.max(0, 5 - n));
 
+  const renderPresetGrid = () => {
+    dishGrid.innerHTML = '';
+    const seen = new Set<string>();
+    const list = [...simulation.recipeBook, ...DISH_CATALOG].filter((d) => {
+      if (seen.has(d.id)) return false;
+      seen.add(d.id);
+      return true;
+    });
+    list.forEach((d) => {
+      const btn = document.createElement('button');
+      btn.className = `dish-card-btn${d.id === currentLabRecipe.id ? ' active' : ''}`;
+      btn.dataset.dish = d.id;
+      btn.innerHTML = `<strong>${renderIcon(d.icon, 14)} ${d.name}</strong><span>$${simulation.getDishPrice(d)} · ${d.verdict}</span>`;
+      btn.addEventListener('click', () => {
+        labBase = d.base;
+        labTwist = d.twist;
+        labMethod = d.method;
+        syncLabRecipe(d);
+      });
+      dishGrid.appendChild(btn);
+    });
+  };
+
   const syncLabRecipe = (customRecipe?: RecipeDef) => {
     currentLabRecipe = customRecipe ?? evaluateFusionRecipe(labBase, labTwist, labMethod);
     dishViewer.setRecipe(currentLabRecipe);
     dishNameZh.innerHTML = `${renderIcon(currentLabRecipe.icon, 18)} ${currentLabRecipe.name}`;
-    dishPriceTag.textContent = `$${currentLabRecipe.price}`;
+    dishPriceTag.textContent = `$${simulation.getDishPrice(currentLabRecipe)}`;
     dishTradDots.textContent = makeDots(currentLabRecipe.tradScore);
     dishLocalDots.textContent = makeDots(currentLabRecipe.localScore);
     dishBadge.textContent = currentLabRecipe.verdict;
     dishBadge.classList.toggle('fusion', currentLabRecipe.isFusion);
 
+    const fl = getDishFlavorProfile(currentLabRecipe);
+    labFlavorGrid.innerHTML = `
+      <div class="flv-chip"><span>麻辣</span><div class="flv-bar"><i style="width:${fl.spicy * 20}%"></i></div></div>
+      <div class="flv-chip"><span>锅气</span><div class="flv-bar"><i style="width:${fl.wokHei * 20}%"></i></div></div>
+      <div class="flv-chip"><span>酸甜</span><div class="flv-bar"><i style="width:${fl.sweetSour * 20}%"></i></div></div>
+      <div class="flv-chip"><span>奶香</span><div class="flv-bar"><i style="width:${fl.creamy * 20}%"></i></div></div>
+    `;
+
     const onMenu = simulation.activeMenu.some((r) => r.id === currentLabRecipe.id);
-    btnAddMenu.textContent = onMenu ? '✓ 已在今日菜单' : `＋ 加入菜单 ($${currentLabRecipe.price})`;
+    btnAddMenu.textContent = onMenu
+      ? '✓ 已挂今晚黑板'
+      : `＋ 挂上今晚黑板 ($${simulation.getDishPrice(currentLabRecipe)})`;
 
     labBaseEl.querySelectorAll<HTMLButtonElement>('.seg-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.val === labBase);
@@ -476,6 +513,21 @@ async function bootstrap() {
     });
   };
 
+  const renderTastingReport = (r: RecipeDef) => {
+    const rep = simulation.tasteLabRecipe(r);
+    labTastingCard.classList.remove('hidden');
+    labTastingCard.innerHTML = `
+      <div class="taste-head">
+        <strong>街坊试吃反馈</strong>
+        <span class="taste-tag">${rep.bridgeTag}</span>
+      </div>
+      <div class="taste-quote"><b>${rep.localTaster}：</b>${rep.localQuote}</div>
+      <div class="taste-quote"><b>${rep.tradTaster}：</b>${rep.tradQuote}</div>
+    `;
+    renderPresetGrid();
+    syncLabRecipe(r);
+  };
+
   FUSION_BASES.forEach((b) => {
     const btn = document.createElement('button');
     btn.className = 'seg-btn';
@@ -488,7 +540,6 @@ async function bootstrap() {
     labBaseEl.appendChild(btn);
   });
 
-  // Optional toggleable twists in Recipe Lab (click again to cancel to classic!)
   FUSION_TWISTS.filter((t) => t.id !== 'classic').forEach((t) => {
     const btn = document.createElement('button');
     btn.className = 'seg-btn';
@@ -513,35 +564,23 @@ async function bootstrap() {
     labMethodEl.appendChild(btn);
   });
 
-  DISH_CATALOG.forEach((d) => {
-    const btn = document.createElement('button');
-    btn.className = 'dish-card-btn';
-    btn.dataset.dish = d.id;
-    btn.innerHTML = `<strong>${renderIcon(d.icon, 14)} ${d.name}</strong><span>$${d.price} · ${d.verdict}</span>`;
-    btn.addEventListener('click', () => {
-      labBase = d.base;
-      labTwist = d.twist;
-      labMethod = d.method;
-      syncLabRecipe(d);
-    });
-    dishGrid.appendChild(btn);
-  });
-
   btnAddMenu.addEventListener('click', () => {
     simulation.addRecipeToMenu(currentLabRecipe);
+    renderPresetGrid();
     syncLabRecipe(currentLabRecipe);
     renderActiveMenuList();
   });
 
   document.getElementById('btn-serve-dish')!.addEventListener('click', () => {
-    simulation.triggerTastingReaction(currentLabRecipe.id, { recipe: currentLabRecipe });
+    renderTastingReport(currentLabRecipe);
     jumpToPreset('dining');
   });
 
+  renderPresetGrid();
   syncLabRecipe();
 
   // =========================================================
-  // TAB 2: REAL ECONOMY UPGRADE SHOP + AUTOMATION
+  // TAB 2: REAL ECONOMY UPGRADE SHOP + TEAM TRAINING
   // =========================================================
   const shopCashLabel = document.getElementById('shop-cash-label')!;
   const shopUpgradeList = document.getElementById('shop-upgrade-list')!;
@@ -564,6 +603,14 @@ async function bootstrap() {
       effect: '亚麻桌旗·烛光·丝绒椅 · 小费+15%',
       cost: 45,
       apply: () => diorama.setFurnitureStyle('bistro'),
+    },
+    {
+      key: 'autoRestock',
+      icon: 'bot_auto',
+      title: '小宝进修 · 独当一面',
+      effect: '小宝掌勺自带锅气·提速25% · 顺手补料',
+      cost: 55,
+      apply: () => {},
     },
     {
       key: 'takeoutUpgraded',
@@ -593,17 +640,9 @@ async function bootstrap() {
       key: 'dishwasher',
       icon: 'dish_auto',
       title: '商用高温洗碗机',
-      effect: '水槽旁3D洗碗机 · 脏盘自动洗净',
+      effect: '水槽旁3D洗碗机 · 脏盘自动洗净保A级',
       cost: 70,
       apply: () => diorama.setDishwasherUpgrade(true),
-    },
-    {
-      key: 'autoRestock',
-      icon: 'bot_auto',
-      title: '雇佣帮厨小徒弟',
-      effect: '真3D帮厨小宝 · 忙前忙后补料洗碗',
-      cost: 75,
-      apply: () => {},
     },
     {
       key: 'expandedTables',
@@ -685,13 +724,66 @@ async function bootstrap() {
   });
 
   // =========================================================
-  // TAB 3: ACTIVE MENU PRICING & NEIGHBORHOOD REGULARS ARCHIVE
+  // TAB 3: STAFF ROLES, ACTIVE MENU PRICING & REGULARS ARCHIVE
   // =========================================================
   const activeMenuList = document.getElementById('active-menu-list')!;
   const regularsList = document.getElementById('regulars-list')!;
   const bizServed = document.getElementById('biz-served')!;
   const bizHygiene = document.getElementById('biz-hygiene')!;
   const bizPrep = document.getElementById('biz-prep')!;
+
+  const btnBarSous = document.getElementById('btn-bar-sous')!;
+  const btnBarWaiter = document.getElementById('btn-bar-waiter')!;
+  const btnEveSous = document.getElementById('btn-eve-sous')!;
+  const btnEveWaiter = document.getElementById('btn-eve-waiter')!;
+
+  const syncStaffRoleButtons = () => {
+    const sLabel = simulation.sousRole === 'cook' ? '小宝：自动掌勺' : '小宝：洗碗补料';
+    const wLabel = simulation.waiterRole === 'serve' ? '阿林：主动传菜' : '阿林：收桌沏茶';
+    btnBarSous.textContent = sLabel;
+    btnEveSous.textContent = sLabel;
+    btnBarWaiter.textContent = wLabel;
+    btnEveWaiter.textContent = wLabel;
+    btnBarSous.classList.toggle('alt', simulation.sousRole === 'support');
+    btnEveSous.classList.toggle('alt', simulation.sousRole === 'support');
+    btnBarWaiter.classList.toggle('alt', simulation.waiterRole === 'hospitality');
+    btnEveWaiter.classList.toggle('alt', simulation.waiterRole === 'hospitality');
+
+    document.querySelectorAll<HTMLButtonElement>('[data-sous]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.sous === simulation.sousRole);
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-waiter]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.waiter === simulation.waiterRole);
+    });
+  };
+
+  const toggleSousRole = () => {
+    simulation.setSousRole(simulation.sousRole === 'cook' ? 'support' : 'cook');
+    syncStaffRoleButtons();
+  };
+  const toggleWaiterRole = () => {
+    simulation.setWaiterRole(simulation.waiterRole === 'serve' ? 'hospitality' : 'serve');
+    syncStaffRoleButtons();
+  };
+
+  btnBarSous.addEventListener('click', toggleSousRole);
+  btnEveSous.addEventListener('click', toggleSousRole);
+  btnBarWaiter.addEventListener('click', toggleWaiterRole);
+  btnEveWaiter.addEventListener('click', toggleWaiterRole);
+
+  document.querySelectorAll<HTMLButtonElement>('[data-sous]').forEach((b) => {
+    b.addEventListener('click', () => {
+      simulation.setSousRole(b.dataset.sous as SousRole);
+      syncStaffRoleButtons();
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-waiter]').forEach((b) => {
+    b.addEventListener('click', () => {
+      simulation.setWaiterRole(b.dataset.waiter as WaiterRole);
+      syncStaffRoleButtons();
+    });
+  });
+  syncStaffRoleButtons();
 
   const renderRegularsList = () => {
     regularsList.innerHTML = '';
@@ -747,195 +839,139 @@ async function bootstrap() {
   renderActiveMenuList();
 
   // =========================================================
-  // COMPACT TACTILE KITCHEN ASSEMBLY BAR (#kitchen-bar)
-  // Optional Toggleable Twist: Click to Add, Click Again to Cancel!
+  // ADAPTIVE BOSS COMMAND BAR (Daytime Free-Prep <-> Evening 1-Tap Dispatch)
   // =========================================================
-  let kbBase: BaseKind = 'kung_pao';
-  let kbTwist: TwistKind = 'classic';
-  let kbMethod: MethodKind = 'wok';
-
+  const bossPrepStrip = document.getElementById('boss-prep-strip')!;
+  const bossServiceStrip = document.getElementById('boss-service-strip')!;
+  const bossPrepBuffs = document.getElementById('boss-prep-buffs')!;
+  const bossEveBuffs = document.getElementById('boss-eve-buffs')!;
+  const btnDayEvent = document.getElementById('btn-day-event')!;
+  const btnDayEventTxt = document.getElementById('btn-day-event-txt')!;
+  const btnDayStock = document.getElementById('btn-day-stock')!;
+  const btnDayStockTxt = document.getElementById('btn-day-stock-txt')!;
+  const btnDayLab = document.getElementById('btn-day-lab')!;
+  const btnStartEvening = document.getElementById('btn-start-evening')!;
   const kbTicketsEl = document.getElementById('kb-tickets')!;
-  const kbPreviewEl = document.getElementById('kb-preview')!;
-  const kbBaseEl = document.getElementById('kb-base')!;
-  const kbTwistEl = document.getElementById('kb-twist')!;
-  const kbMethodEl = document.getElementById('kb-method')!;
   const btnFireWok = document.getElementById('btn-fire-wok') as HTMLButtonElement;
 
-  const kbStockButtons: Array<{ btn: HTMLButtonElement; tag: HTMLSpanElement; stockKey: StockKey }> = [];
-
-  const refreshAssemblySelection = () => {
-    kbBaseEl.querySelectorAll<HTMLButtonElement>('.kb-btn').forEach((b) => {
-      b.classList.toggle('active', b.dataset.val === kbBase);
-    });
-    kbTwistEl.querySelectorAll<HTMLButtonElement>('.kb-btn').forEach((b) => {
-      b.classList.toggle('active', b.dataset.val === kbTwist);
-    });
-    kbMethodEl.querySelectorAll<HTMLButtonElement>('.kb-btn').forEach((b) => {
-      b.classList.toggle('active', b.dataset.val === kbMethod);
-    });
-
-    const st = simulation.getHudState();
-    const selTicket =
-      st.pendingTickets.find((t) => t.id === st.selectedTicketId) ?? st.pendingTickets[0] ?? null;
-    const isMatch =
-      !!selTicket &&
-      selTicket.recipe.base === kbBase &&
-      selTicket.recipe.twist === kbTwist &&
-      selTicket.recipe.method === kbMethod;
-
-    // Live interactive slot preview: shows [Base] + ([Twist ×]) + [Method]
-    const bHtml = renderIcon(kbBase, 18);
-    const mHtml = renderIcon(kbMethod, 18);
-    const checkHtml = isMatch ? renderIcon('check', 15) : '';
-    if (kbTwist === 'classic') {
-      kbPreviewEl.innerHTML = `${checkHtml}<span class="formula-icons">${bHtml}<span class="f-plus">+</span>${mHtml}</span>`;
-    } else {
-      kbPreviewEl.innerHTML = `${checkHtml}<span class="formula-icons">${bHtml}<span class="f-plus">+</span><button type="button" class="kb-twist-clear" title="点击取消加料">${renderIcon(kbTwist, 17)}<span>×</span></button><span class="f-plus">+</span>${mHtml}</span>`;
-      const clr = kbPreviewEl.querySelector<HTMLButtonElement>('.kb-twist-clear');
-      clr?.addEventListener('click', () => {
-        kbTwist = 'classic';
-        sfx.ingredientPlop(0);
-        refreshAssemblySelection();
-      });
-    }
-    kbPreviewEl.classList.toggle('match', isMatch);
-    btnFireWok.disabled = st.pendingTickets.length === 0 || st.freeWoks === 0;
-    btnFireWok.classList.toggle('matched', isMatch);
+  const launchEveningShift = () => {
+    closePrepModal();
+    closeEventModal();
+    openDrawer(null);
+    simulation.launchEveningService();
+    setTimeMode('night', false);
+    jumpToPreset('overview');
   };
 
-  const BASE_SHORT: Record<BaseKind, string> = {
-    dumpling: '饺子',
-    mapo: '麻婆',
-    kung_pao: '鸡丁',
-    rice: '炒饭',
-    bao: '小笼',
-    mantou: '馒头',
-  };
-  const TWIST_SHORT: Record<TwistKind, string> = {
-    classic: '本味',
-    cheese: '芝士',
-    pineapple: '菠萝',
-    choco: '黑巧',
-    icecream: '冰球',
-    bacon: '培根',
-  };
-  const METHOD_SHORT: Record<MethodKind, string> = {
-    wok: '猛炒',
-    fry: '油炸',
-    steam: '清蒸',
-  };
+  btnStartEvening.addEventListener('click', launchEveningShift);
 
-  FUSION_BASES.forEach((b, idx) => {
-    const btn = document.createElement('button');
-    btn.className = 'kb-btn';
-    btn.dataset.val = b.id;
-    btn.title = `${b.label}（主料）`;
-    btn.innerHTML = `${renderIcon(b.icon, 24)}<span class="kb-lbl">${BASE_SHORT[b.id]}</span><span class="stock-tag"></span>`;
-    const tag = btn.querySelector('.stock-tag') as HTMLSpanElement;
-    btn.addEventListener('click', () => {
-      kbBase = b.id;
-      sfx.ingredientPlop(idx);
-      refreshAssemblySelection();
-    });
-    kbBaseEl.appendChild(btn);
-    kbStockButtons.push({ btn, tag, stockKey: getBaseStockKey(b.id) });
+  btnFireWok.addEventListener('click', () => {
+    const res = simulation.fireTicketOneTap();
+    if (res.ok && activeDrawerTab === 'customize') renderUpgradeShop();
   });
 
-  // 5 Optional Twists ONLY — clicking an active twist toggles it OFF back to 'classic'!
-  FUSION_TWISTS.filter((t) => t.id !== 'classic').forEach((t, idx) => {
-    const btn = document.createElement('button');
-    btn.className = 'kb-btn';
-    btn.dataset.val = t.id;
-    btn.title = `${t.label}（可选加料，再点一次取消）`;
-    btn.innerHTML = `${renderIcon(t.icon, 24)}<span class="kb-lbl">${TWIST_SHORT[t.id]}</span><span class="stock-tag"></span>`;
-    const tag = btn.querySelector('.stock-tag') as HTMLSpanElement;
-    const sk = getTwistStockKey(t.id)!;
-    btn.addEventListener('click', () => {
-      kbTwist = kbTwist === t.id ? 'classic' : t.id;
-      sfx.ingredientPlop(kbTwist === 'classic' ? 0 : idx + 2);
-      refreshAssemblySelection();
-    });
-    kbTwistEl.appendChild(btn);
-    kbStockButtons.push({ btn, tag, stockKey: sk });
-  });
-
-  FUSION_METHODS.forEach((m, idx) => {
-    const btn = document.createElement('button');
-    btn.className = 'kb-btn';
-    btn.dataset.val = m.id;
-    btn.title = `${m.label}（火候）`;
-    btn.innerHTML = `${renderIcon(m.icon, 24)}<span class="kb-lbl">${METHOD_SHORT[m.id]}</span>`;
-    btn.addEventListener('click', () => {
-      kbMethod = m.id;
-      sfx.ingredientPlop(idx + 4);
-      refreshAssemblySelection();
-    });
-    kbMethodEl.appendChild(btn);
-  });
-
-  const fireCurrentAssembly = () => {
-    const st = simulation.getHudState();
-    const res = simulation.cookAssembledDish(st.selectedTicketId, kbBase, kbTwist, kbMethod);
-    if (res.ok) {
-      // Auto-clear optional twist after firing so the next 2-item classic dish is clean!
-      kbTwist = 'classic';
-      refreshAssemblySelection();
-      if (activeDrawerTab === 'customize') renderUpgradeShop();
-    }
-  };
-
-  btnFireWok.addEventListener('click', fireCurrentAssembly);
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && prepModal.classList.contains('hidden') && dayModal.classList.contains('hidden')) {
+    if (
+      e.key === 'Enter' &&
+      prepModal.classList.contains('hidden') &&
+      eventModal.classList.contains('hidden') &&
+      dayModal.classList.contains('hidden')
+    ) {
       const st = simulation.getHudState();
-      if (simulation.mode === 'service' && st.pendingTickets.length > 0 && st.freeWoks > 0) {
+      if (simulation.mode === 'service' && st.dayPhase === 'evening_service' && st.pendingTickets.length > 0 && st.freeWoks > 0) {
         e.preventDefault();
-        fireCurrentAssembly();
+        simulation.fireTicketOneTap();
       }
     }
   });
 
-  refreshAssemblySelection();
+  // =========================================================
+  // DAILY STREET EVENT DECISION MODAL (#event-modal)
+  // =========================================================
+  const eventModal = document.getElementById('event-modal')!;
+  const evTitle = document.getElementById('ev-title')!;
+  const evSpeaker = document.getElementById('ev-speaker')!;
+  const evDesc = document.getElementById('ev-desc')!;
+  const evALabel = document.getElementById('ev-a-label')!;
+  const evADetail = document.getElementById('ev-a-detail')!;
+  const evBLabel = document.getElementById('ev-b-label')!;
+  const evBDetail = document.getElementById('ev-b-detail')!;
+  const btnEvA = document.getElementById('btn-ev-a')!;
+  const btnEvB = document.getElementById('btn-ev-b')!;
+
+  const openEventModal = () => {
+    const ev = simulation.streetEvent;
+    if (!ev || simulation.streetEventResolved) return;
+    evTitle.textContent = ev.title;
+    evSpeaker.textContent = ev.speaker;
+    evDesc.textContent = ev.desc;
+    evALabel.textContent = ev.optA.label;
+    evADetail.textContent = ev.optA.detail;
+    evBLabel.textContent = ev.optB.label;
+    evBDetail.textContent = ev.optB.detail;
+    eventModal.classList.remove('hidden');
+  };
+  const closeEventModal = () => eventModal.classList.add('hidden');
+
+  document.getElementById('btn-event-close')!.addEventListener('click', closeEventModal);
+  btnEvA.addEventListener('click', () => {
+    if (simulation.resolveStreetEvent('A')) {
+      closeEventModal();
+      renderPrepModal();
+    }
+  });
+  btnEvB.addEventListener('click', () => {
+    if (simulation.resolveStreetEvent('B')) {
+      closeEventModal();
+      renderPrepModal();
+    }
+  });
+
+  btnDayEvent.addEventListener('click', () => {
+    if (!simulation.streetEventResolved) {
+      openEventModal();
+      jumpToPreset('storefront');
+    }
+  });
+  btnDayLab.addEventListener('click', () => {
+    openDrawer('dishes');
+    jumpToPreset('dining');
+  });
+
+  simulation.onUiTrigger = (trigger) => {
+    if (trigger === 'open_event') openEventModal();
+    else if (trigger === 'open_lab') openDrawer('dishes');
+  };
 
   // =========================================================
-  // PRE-SHIFT NYC MARKET & INVENTORY STOCKING MODAL (#prep-modal)
+  // DUAL-SUPPLIER WHOLESALE STOCKING & 4-DISH CHALKBOARD MODAL (#prep-modal)
   // =========================================================
   const prepModal = document.getElementById('prep-modal')!;
   const prepTitle = document.getElementById('prep-title')!;
   const prepCash = document.getElementById('prep-cash')!;
   const prepMktIcon = document.getElementById('prep-mkt-icon')!;
   const prepMktText = document.getElementById('prep-mkt-text')!;
-  const prepStockList = document.getElementById('prep-stock-list')!;
+  const prepStockChinatown = document.getElementById('prep-stock-chinatown')!;
+  const prepStockFarm = document.getElementById('prep-stock-farm')!;
+  const prepMenuTitle = document.getElementById('prep-menu-title')!;
   const prepMenuChips = document.getElementById('prep-menu-chips')!;
   const btnMorningChop = document.getElementById('btn-morning-chop') as HTMLButtonElement;
   const btnPrepClose = document.getElementById('btn-prep-close')!;
   const btnLaunchDay = document.getElementById('btn-launch-day')!;
 
-  const renderPrepModal = () => {
+  const renderSupplierRows = (container: HTMLElement, supplier: 'chinatown' | 'farm') => {
     const st = simulation.getHudState();
-    prepTitle.textContent = st.prepPhase ? `第 ${st.day} 天 · 晨间备餐与进货` : `第 ${st.day} 天 · 行情与备货`;
-    prepCash.textContent = `$${st.cash}`;
-    prepMktIcon.innerHTML = renderIcon(st.market.icon, 20);
-    prepMktText.textContent = st.market.badge;
-    btnPrepClose.style.display = st.prepPhase ? 'none' : '';
-    btnLaunchDay.textContent = st.prepPhase ? `开启第 ${st.day} 天营业` : '返回店面继续营业';
-
-    const alreadyPrepped = st.preppedDishesLeft >= 5;
-    btnMorningChop.textContent = alreadyPrepped ? '✓ 已备好 5 道' : '切配 -$4';
-    btnMorningChop.classList.toggle('owned', alreadyPrepped);
-    btnMorningChop.disabled = alreadyPrepped || st.cash < 4;
-
-    prepStockList.innerHTML = '';
-    for (const s of STOCK_CATALOG) {
+    container.innerHTML = '';
+    for (const s of STOCK_CATALOG.filter((x) => x.supplier === supplier)) {
       const unit = simulation.getUnitStockCost(s.key);
-      const isSale = st.market.saleStock === s.key;
+      const isSale = st.market.saleStock === s.key || st.market.farmSale === s.key;
       const qty = st.stock[s.key];
       const row = document.createElement('div');
       row.className = 'prep-stock-row';
       row.innerHTML = `
         <div class="prep-stock-meta">
           <span class="stat-pill">${renderIcon(s.icon, 16)} <b>${s.label}</b></span>
-          <span class="${isSale ? 'prep-sale-tag' : ''}">${isSale ? `5折 $${unit}` : `$${unit}/份`}</span>
+          <span class="${isSale ? 'prep-sale-tag' : ''}">${isSale ? `今日半价 $${unit}` : `$${unit}/份`}</span>
         </div>
         <div class="prep-qty-ctrl">
           <button class="prep-qty-btn" data-d="-1" ${qty <= 0 ? 'disabled' : ''}>−</button>
@@ -952,11 +988,31 @@ async function bootstrap() {
           }
         });
       });
-      prepStockList.appendChild(row);
+      container.appendChild(row);
     }
+  };
 
+  const renderPrepModal = () => {
+    const st = simulation.getHudState();
+    prepTitle.textContent = `第 ${st.day} 天 · 双车采买与黑板菜单`;
+    prepCash.textContent = `$${st.cash}`;
+    prepMktIcon.innerHTML = renderIcon(st.market.icon, 20);
+    prepMktText.textContent = st.market.badge;
+    btnPrepClose.style.display = '';
+    btnLaunchDay.textContent =
+      st.dayPhase === 'day_prep' ? `完成采买 · 挂牌第 ${st.day} 天晚市 →` : '返回晚市现场';
+
+    const alreadyPrepped = st.preppedDishesLeft >= 5;
+    btnMorningChop.textContent = alreadyPrepped ? '✓ 已备好 5 道' : '切配 -$4';
+    btnMorningChop.classList.toggle('owned', alreadyPrepped);
+    btnMorningChop.disabled = alreadyPrepped || st.cash < 4;
+
+    renderSupplierRows(prepStockChinatown, 'chinatown');
+    renderSupplierRows(prepStockFarm, 'farm');
+
+    prepMenuTitle.textContent = `今日黑板菜单（已精选 ${simulation.activeMenu.length}/${simulation.maxActiveMenu} 道）`;
     const poolMap = new Map<string, RecipeDef>();
-    DISH_CATALOG.forEach((r) => poolMap.set(r.id, r));
+    simulation.recipeBook.forEach((r) => poolMap.set(r.id, r));
     simulation.activeMenu.forEach((r) => poolMap.set(r.id, r));
     prepMenuChips.innerHTML = '';
     for (const r of poolMap.values()) {
@@ -969,6 +1025,7 @@ async function bootstrap() {
         simulation.toggleRecipeOnMenu(r);
         renderPrepModal();
         renderActiveMenuList();
+        syncLabRecipe(currentLabRecipe);
       });
       prepMenuChips.appendChild(chip);
     }
@@ -990,14 +1047,15 @@ async function bootstrap() {
   };
 
   btnOpenPrep.addEventListener('click', openPrepModal);
+  btnDayStock.addEventListener('click', openPrepModal);
   hudMarket.addEventListener('click', openPrepModal);
   btnPrepClose.addEventListener('click', closePrepModal);
   btnLaunchDay.addEventListener('click', () => {
-    if (simulation.prepPhase) {
-      simulation.launchPreparedDay();
-      setTimeMode('day', false);
+    if (simulation.dayPhase === 'day_prep') {
+      launchEveningShift();
+    } else {
+      closePrepModal();
     }
-    closePrepModal();
   });
 
   // =========================================================
@@ -1007,14 +1065,19 @@ async function bootstrap() {
   document.getElementById('btn-next-day')!.addEventListener('click', () => {
     dayModal.classList.add('hidden');
     simulation.openPrepForNextDay();
-    openPrepModal();
+    setTimeMode('day', false);
+    jumpToPreset('overview');
   });
   document.getElementById('btn-rcpt-lab')!.addEventListener('click', () => {
     dayModal.classList.add('hidden');
+    simulation.openPrepForNextDay();
+    setTimeMode('day', false);
     openDrawer('dishes');
   });
   document.getElementById('btn-rcpt-shop')!.addEventListener('click', () => {
     dayModal.classList.add('hidden');
+    simulation.openPrepForNextDay();
+    setTimeMode('day', false);
     openDrawer('customize');
   });
 
@@ -1229,13 +1292,14 @@ async function bootstrap() {
   const manualRender = params.get('manual') === '1';
 
   let lastTicketSig = '';
-  let lastStockSig = '';
   let lastMarketId = '';
+  let lastBuffSig = '';
 
   const syncHudReadout = () => {
     const st = simulation.getHudState();
     hudDayLabel.textContent = `第 ${st.day} 天`;
     hudClock.textContent = st.clockText;
+    hudClock.classList.toggle('phase-prep', st.dayPhase === 'day_prep');
     hudCash.textContent = `$${st.cash}`;
     hudGrade.textContent = `${st.healthGrade} 级`;
     hudGrade.className = `grade-chip grade-${st.healthGrade}`;
@@ -1258,40 +1322,58 @@ async function bootstrap() {
     bizHygiene.textContent = `${st.healthGrade} · ${st.hygieneScore}`;
     bizPrep.textContent = `${st.preppedDishesLeft} / 5`;
 
+    // Adaptive Bottom Boss Bar: Daytime Free-Prep vs Snappy Evening 1-Tap Dispatch
+    const isPrep = st.dayPhase === 'day_prep';
+    bossPrepStrip.classList.toggle('hidden', !isPrep);
+    bossServiceStrip.classList.toggle('hidden', isPrep);
+    btnDayEvent.classList.toggle('highlight', !st.streetEventResolved);
+    btnDayEvent.classList.toggle('resolved', st.streetEventResolved);
+    btnDayEventTxt.textContent = st.streetEventResolved
+      ? `✓ ${st.streetEventChoiceText ?? '事件已决'}`
+      : `街区来客 · ${st.streetEvent?.title.slice(0, 8) ?? '待决'}`;
+    btnDayStockTxt.textContent = `双车采买 · ${st.activeMenuCount}/${st.maxActiveMenu}菜`;
+
+    const buffSig = st.eveningBuffTags.join('|');
+    if (buffSig !== lastBuffSig) {
+      lastBuffSig = buffSig;
+      const html = st.eveningBuffTags.map((b) => `<span class="buff-tag">${b}</span>`).join('');
+      bossPrepBuffs.innerHTML = html;
+      bossEveBuffs.innerHTML = html;
+    }
+
     const ticketSig =
-      `${st.selectedTicketId ?? ''}|${st.freeWoks}|` +
-      st.pendingTickets.map((t) => `${t.id}:${t.label}:${t.recipe.id}`).join(',');
+      `${st.dayPhase}|${st.selectedTicketId ?? ''}|${st.freeWoks}|${st.sousRole}|` +
+      st.pendingTickets.map((t) => `${t.id}:${t.label}:${t.recipe.id}:${t.isCustom ? 1 : 0}`).join(',');
     if (ticketSig !== lastTicketSig) {
       lastTicketSig = ticketSig;
       kbTicketsEl.innerHTML = '';
       if (st.pendingTickets.length === 0) {
         const empty = document.createElement('span');
         empty.className = 'kb-ticket-empty';
-        empty.textContent = '点餐桌接单后，按图标配料下锅';
+        empty.textContent =
+          st.sousRole === 'cook'
+            ? '小宝自动掌勺常规单 · 你专注接单、抢锅气与特调单'
+            : '点餐桌接单后，点此处客单即可一键下锅';
         kbTicketsEl.appendChild(empty);
       } else {
         for (const t of st.pendingTickets) {
           const btn = document.createElement('button');
-          btn.className = `kb-ticket${t.id === st.selectedTicketId ? ' active' : ''}`;
-          btn.innerHTML = `<span>${t.label}</span>${renderFormulaHtml(t.recipe.base, t.recipe.twist, t.recipe.method, 17)}`;
+          btn.className = `kb-ticket${t.id === st.selectedTicketId ? ' active' : ''}${t.isCustom ? ' custom-tkt' : ''}`;
+          btn.title = '点击立即一键下锅';
+          btn.innerHTML = `
+            <span class="tkt-lbl">${t.label}</span>
+            ${renderIcon(t.recipe.icon, 16)}
+            <span class="tkt-name">${t.recipe.name}</span>
+            ${t.isCustom ? `<span class="tkt-custom-pill">${t.customNote ?? '特调'} +$4</span>` : ''}
+          `;
           btn.addEventListener('click', () => {
-            simulation.handleAction({ kind: 'select_ticket', ticketId: t.id });
-            refreshAssemblySelection();
+            simulation.fireTicketOneTap(t.id);
           });
           kbTicketsEl.appendChild(btn);
         }
       }
-      refreshAssemblySelection();
-    }
-
-    const stockSig = STOCK_CATALOG.map((s) => `${s.key}:${st.stock[s.key]}`).join(',');
-    if (stockSig !== lastStockSig) {
-      lastStockSig = stockSig;
-      for (const entry of kbStockButtons) {
-        const qty = st.stock[entry.stockKey];
-        entry.tag.textContent = `${qty}`;
-        entry.btn.classList.toggle('stock-empty', qty <= 0);
-      }
+      btnFireWok.disabled = st.pendingTickets.length === 0 || st.freeWoks === 0;
+      btnFireWok.classList.toggle('matched', st.pendingTickets.length > 0 && st.freeWoks > 0);
     }
 
     if (st.dayOver && st.summary && shownModalDay !== st.day) {
@@ -1300,6 +1382,7 @@ async function bootstrap() {
       document.getElementById('rcpt-title')!.textContent = `第 ${s.day} 天 · 打烊核算`;
       document.getElementById('rcpt-served')!.textContent =
         s.wrongCount > 0 ? `${s.served} 单（错${s.wrongCount}）` : `${s.served} 单`;
+      document.getElementById('rcpt-topdish')!.textContent = s.topDishName;
       document.getElementById('rcpt-wokhei')!.textContent = `${s.wokHei} 次`;
       document.getElementById('rcpt-grade')!.textContent = `${s.healthGrade} 级 (${s.hygieneScore}分)`;
       document.getElementById('rcpt-stars')!.textContent = `${s.regularStarsTotal} ★`;
@@ -1308,11 +1391,18 @@ async function bootstrap() {
       document.getElementById('rcpt-stock')!.textContent = `-$${s.stockSpent}`;
       document.getElementById('rcpt-spoil')!.textContent = `${s.spoiledUnits} 份`;
       document.getElementById('rcpt-rent')!.textContent = `-$${s.rent}`;
+      const evNoteEl = document.getElementById('rcpt-event-note')!;
+      if (s.eventBonusNote) {
+        evNoteEl.textContent = s.eventBonusNote;
+        evNoteEl.classList.remove('hidden');
+      } else {
+        evNoteEl.classList.add('hidden');
+      }
       document.getElementById('rcpt-net')!.textContent = `${s.netProfit >= 0 ? '+' : ''}$${s.netProfit}`;
       document.getElementById('rcpt-cash')!.textContent = `$${s.cashAfter}`;
       document.getElementById('rcpt-trad')!.textContent = `${s.tradRep}`;
       document.getElementById('rcpt-local')!.textContent = `${s.localRep}`;
-      document.getElementById('btn-next-day')!.textContent = `核算完毕 · 第 ${s.day + 1} 天备餐与进货 →`;
+      document.getElementById('btn-next-day')!.textContent = `进入第 ${s.day + 1} 天 · 白天自由筹备 →`;
       dayModal.classList.remove('hidden');
     }
   };
@@ -1362,6 +1452,36 @@ async function bootstrap() {
       closePrepModal();
       renderFrame(0.016);
     },
+    openEventModal: () => {
+      openEventModal();
+      renderFrame(0.016);
+    },
+    resolveStreetEvent: (choice: 'A' | 'B') => {
+      const ok = simulation.resolveStreetEvent(choice);
+      closeEventModal();
+      renderFrame(0.016);
+      return ok;
+    },
+    startEveningService: () => {
+      launchEveningShift();
+      renderFrame(0.016);
+    },
+    setStaffRole: (sous?: SousRole, waiter?: WaiterRole) => {
+      if (sous) simulation.setSousRole(sous);
+      if (waiter) simulation.setWaiterRole(waiter);
+      syncStaffRoleButtons();
+      renderFrame(0.016);
+    },
+    tasteLabRecipe: () => {
+      renderTastingReport(currentLabRecipe);
+      renderFrame(0.016);
+      return currentLabRecipe.name;
+    },
+    fireTicketOneTap: (ticketId?: string) => {
+      const res = simulation.fireTicketOneTap(ticketId);
+      renderFrame(0.016);
+      return res;
+    },
     adjustStock: (key: StockKey, delta: number) => {
       const ok = simulation.adjustPreShiftStock(key, delta);
       renderPrepModal();
@@ -1388,16 +1508,10 @@ async function bootstrap() {
       twist: TwistKind,
       method: MethodKind
     ) => {
-      kbBase = base;
-      kbTwist = twist;
-      kbMethod = method;
       const res = simulation.cookAssembledDish(ticketId, base, twist, method);
-      if (res.ok) kbTwist = 'classic';
-      refreshAssemblySelection();
       renderFrame(0.016);
       return res;
     },
-    getAssemblyState: () => ({ base: kbBase, twist: kbTwist, method: kbMethod }),
     getHudState: () => simulation.getHudState(),
     getBubbleSnapshot: () =>
       simulation.getSpatialBubbles().map((b) => ({
@@ -1408,7 +1522,8 @@ async function bootstrap() {
         inSweetSpot: !!b.inSweetSpot,
       })),
     triggerTaste: (id: DishId) => {
-      simulation.triggerTastingReaction(id);
+      const found = DISH_CATALOG.find((d) => d.id === id) ?? currentLabRecipe;
+      renderTastingReport(found);
     },
     setFunnyMenu: (v: boolean) => diorama.setFunnyMenu(v),
     selectDish: (id: DishId) => {
