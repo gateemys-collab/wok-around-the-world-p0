@@ -11,19 +11,22 @@ export type TwistKind = 'classic' | 'cheese' | 'pineapple' | 'choco' | 'icecream
 export type MethodKind = 'wok' | 'fry' | 'steam';
 export type StockKey = 'dough' | 'protein' | 'rice' | 'dairy' | 'exotic';
 
+export type SupplierKind = 'chinatown' | 'farm';
+
 export interface StockItemDef {
   key: StockKey;
   icon: IconKey;
   label: string;
   unitCost: number;
+  supplier: SupplierKind;
 }
 
 export const STOCK_CATALOG: StockItemDef[] = [
-  { key: 'dough', icon: 'dumpling', label: '面点饺皮', unitCost: 2 },
-  { key: 'protein', icon: 'kung_pao', label: '鸡肉豆腐', unitCost: 3 },
-  { key: 'rice', icon: 'rice', label: '香米鸡蛋', unitCost: 2 },
-  { key: 'dairy', icon: 'cheese', label: '芝士冰球', unitCost: 3 },
-  { key: 'exotic', icon: 'pineapple', label: '菠萝黑巧培根', unitCost: 3 },
+  { key: 'dough', icon: 'dumpling', label: '面点饺皮', unitCost: 2, supplier: 'chinatown' },
+  { key: 'protein', icon: 'kung_pao', label: '鸡肉豆腐', unitCost: 3, supplier: 'chinatown' },
+  { key: 'rice', icon: 'rice', label: '香米鸡蛋', unitCost: 2, supplier: 'chinatown' },
+  { key: 'dairy', icon: 'cheese', label: '芝士冰球', unitCost: 3, supplier: 'farm' },
+  { key: 'exotic', icon: 'pineapple', label: '菠萝黑巧培根', unitCost: 3, supplier: 'farm' },
 ];
 
 export function getBaseStockKey(base: BaseKind): StockKey {
@@ -42,19 +45,78 @@ export interface MarketEvent {
   id: string;
   icon: IconKey;
   badge: string;          // Short 6-10 char HUD chip
-  saleStock?: StockKey;   // 50% off during pre-shift prep!
+  saleStock?: StockKey;   // Chinatown 50% off special
+  farmSale?: StockKey;    // Local farm 50% off special
   boostTakeout?: boolean; // Rainy NYC day: faster & +$4 takeout orders!
   boostSpicyTip?: boolean;// Spicy night rush: +35% tip on mapo/kung_pao
-  boostFusion?: boolean;  // Local foodie craze: fusion dishes +$3!
+  boostFusion?: boolean;  // Local fusion demand: fusion dishes +$3!
   boostTrad?: boolean;    // Chinatown gathering: traditional dishes +2x rep!
 }
 
 export const MARKET_EVENTS: MarketEvent[] = [
-  { id: 'cheese_sale', icon: 'cheese', badge: '芝士半价 · 融合热卖', saleStock: 'dairy', boostFusion: true },
-  { id: 'rainy_nyc', icon: 'rain', badge: '雨天外卖单翻倍 +$4', saleStock: 'dough', boostTakeout: true },
-  { id: 'spicy_fri', icon: 'mapo', badge: '热辣夜宵 · 辣菜小费+35%', saleStock: 'protein', boostSpicyTip: true },
-  { id: 'fruit_sale', icon: 'pineapple', badge: '超市菠萝特价 · 融合+$3', saleStock: 'exotic', boostFusion: true },
-  { id: 'chinatown_day', icon: 'lantern', badge: '老乡聚餐 · 传统口碑×2', saleStock: 'rice', boostTrad: true },
+  { id: 'cheese_sale', icon: 'cheese', badge: '农场芝士半价 · 融合热卖', saleStock: 'dough', farmSale: 'dairy', boostFusion: true },
+  { id: 'rainy_nyc', icon: 'rain', badge: '雨夜外卖需求高 +$4', saleStock: 'rice', farmSale: 'exotic', boostTakeout: true },
+  { id: 'spicy_fri', icon: 'mapo', badge: '周末微辣夜 · 辣菜小费+35%', saleStock: 'protein', farmSale: 'dairy', boostSpicyTip: true },
+  { id: 'fruit_sale', icon: 'pineapple', badge: '农场菠萝特价 · 融合+$3', saleStock: 'dough', farmSale: 'exotic', boostFusion: true },
+  { id: 'chinatown_day', icon: 'lantern', badge: '老乡聚餐夜 · 传统口碑×2', saleStock: 'protein', farmSale: 'dairy', boostTrad: true },
+];
+
+export interface StreetEventDef {
+  id: string;
+  title: string;
+  speaker: string;
+  speakerCharId: 'customer_a' | 'customer_b' | 'customer_c' | 'customer_d';
+  desc: string;
+  optA: { label: string; detail: string };
+  optB: { label: string; detail: string };
+}
+
+export const STREET_EVENTS: StreetEventDef[] = [
+  {
+    id: 'tailor_catering',
+    title: '隔壁裁缝铺订晚饭团餐',
+    speaker: '林阿婆 · 老街坊',
+    speakerCharId: 'customer_d',
+    desc: '裁缝铺今晚赶工，想先付 $32 现金订 4 份不辣晚饭，但要提前扣掉 2 份面点与 2 份香米。',
+    optA: { label: '接下团餐 (+$32)', detail: '现收 $32 · 消耗面点×2、香米×2 · 老乡口碑 +4' },
+    optB: { label: '婉拒留料', detail: '保留全部库存冲今晚堂食 · 免费切配提速 3 道' },
+  },
+  {
+    id: 'farm_cheese_clearance',
+    title: '本地农场鲜芝士清仓',
+    speaker: '大卫 · 街区常客',
+    speakerCharId: 'customer_b',
+    desc: '清晨送货的农场熟人剩了一批鲜车打与培根，只要 $8 就能全收，今晚正好主推中西融合菜。',
+    optA: { label: '抄底收下 (-$8)', detail: '芝士冰球 +4 · 菠萝培根 +2 · 适合今晚推融合菜' },
+    optB: { label: '只要试菜小样', detail: '不花钱免费拿 1 份芝士 · 本地人气 +2' },
+  },
+  {
+    id: 'sichuan_peppercorn',
+    title: '唐人街老乡捎来汉源花椒',
+    speaker: '小美 · 留学生',
+    speakerCharId: 'customer_c',
+    desc: '老乡刚托运来一箱正宗红花椒，$10 分你一半；今晚川味辣菜锅气更足，但要花点本钱。',
+    optA: { label: '收下花椒 (-$10)', detail: '今晚辣菜小费 +40% · 老乡口碑 +6' },
+    optB: { label: '礼貌谢绝', detail: '省下现金稳妥周转 · 获赠 2 份鸡肉豆腐' },
+  },
+  {
+    id: 'roadwork_signage',
+    title: '街口施工车位变少',
+    speaker: '克洛伊 · 社区杂志编辑',
+    speakerCharId: 'customer_a',
+    desc: '门口那条街傍晚修路，路人容易绕行。要不要花 $12 摆手绘指引牌到转角拉客？',
+    optA: { label: '路口摆牌 (-$12)', detail: '今晚客流 +25% · 本地人气 +5' },
+    optB: { label: '专注招呼熟客', detail: '不花钱 · 今晚食客耐心 +25% · 自动送热茶' },
+  },
+  {
+    id: 'magazine_feature',
+    title: '社区杂志来拍后厨实录',
+    speaker: '克洛伊 · 社区杂志编辑',
+    speakerCharId: 'customer_a',
+    desc: '杂志想写一篇《街角中餐馆的烟火气》，同意拍摄的话今晚打烊保住 A 级卫生就给 $20 稿费与高口碑。',
+    optA: { label: '欢迎来拍 (保 A 奖 $20)', detail: '打烊保持 A 级奖 $20 & 本地人气 +9（掉级扣口碑）' },
+    optB: { label: '专心备菜不打扰', detail: '稳健经营 · 立刻完成 5 道备菜切配提速' },
+  },
 ];
 
 export interface RecipeDef {
@@ -256,7 +318,7 @@ export function evaluateFusionRecipe(base: BaseKind, twist: TwistKind, method: M
     trad = 1;
     local = 5;
     price = 19;
-    verdict = '甜点爆款';
+    verdict = '人气甜点';
     shortShock = '巧克力馅?!';
     shortYum = '热乎流心!';
   } else if (base === 'mantou' && twist === 'icecream' && method === 'fry') {
@@ -264,7 +326,7 @@ export function evaluateFusionRecipe(base: BaseKind, twist: TwistKind, method: M
     trad = 2;
     local = 5;
     price = 18;
-    verdict = '镇店黑马';
+    verdict = '招牌甜品';
     shortShock = '配冰激凌?!';
     shortYum = '外脆里冰!';
   } else if (base === 'rice' && twist === 'bacon' && method === 'wok') {
@@ -274,7 +336,7 @@ export function evaluateFusionRecipe(base: BaseKind, twist: TwistKind, method: M
     price = 18;
     verdict = '美式下饭';
     shortShock = '咸甜炒饭?';
-    shortYum = '焦香上头!';
+    shortYum = '咸甜焦香!';
   } else if (base === 'kung_pao' && twist === 'pineapple' && method === 'wok') {
     name = '菠萝宫保鸡';
     trad = 3;
@@ -282,7 +344,7 @@ export function evaluateFusionRecipe(base: BaseKind, twist: TwistKind, method: M
     price = 19;
     verdict = '酸甜人气';
     shortShock = '加菠萝块?';
-    shortYum = '老外最爱!';
+    shortYum = '酸甜开胃!';
   } else if (base === 'rice' && twist === 'cheese' && method === 'wok') {
     name = '芝士焗炒饭';
     trad = 2;
@@ -298,7 +360,7 @@ export function evaluateFusionRecipe(base: BaseKind, twist: TwistKind, method: M
     price = 16;
     verdict = '酥脆解馋';
     shortShock = '中式汉堡?';
-    shortYum = '酥到掉渣!';
+    shortYum = '外酥里软!';
   } else if (
     (base === 'mapo' && (twist === 'choco' || twist === 'icecream')) ||
     (base === 'kung_pao' && (twist === 'choco' || twist === 'icecream')) ||
@@ -309,17 +371,17 @@ export function evaluateFusionRecipe(base: BaseKind, twist: TwistKind, method: M
     trad = 1;
     local = 2;
     price = 15;
-    verdict = '怪味实验';
+    verdict = '风味冲突';
     isDark = true;
-    shortShock = '认真的吗?!';
-    shortYum = '有点离谱…';
+    shortShock = '这搭配?!';
+    shortYum = '口味太跳了';
   } else {
     // Solid creative mashup
     local = twist === 'cheese' || twist === 'bacon' || twist === 'pineapple' ? 4 : 3;
     if (method === 'fry' && (base === 'dumpling' || base === 'mantou')) local = Math.min(5, local + 1);
     if (method === 'wok' && (base === 'rice' || base === 'kung_pao' || base === 'mapo')) trad = Math.min(5, trad + 1);
     price = 14 + local;
-    verdict = local >= 4 ? '创意好评' : '小众尝鲜';
+    verdict = local >= 4 ? '跨界好评' : '街坊尝鲜';
   }
 
   return {
@@ -339,6 +401,97 @@ export function evaluateFusionRecipe(base: BaseKind, twist: TwistKind, method: M
     cookSec: 4.0 + (method === 'wok' ? 0.4 : 0),
     shortShock,
     shortYum,
+  };
+}
+
+export interface DishFlavorProfile {
+  spicy: number;      // 1-5 麻辣
+  wokHei: number;     // 1-5 锅气
+  sweetSour: number;  // 1-5 酸甜
+  creamy: number;     // 1-5 奶香酥脆
+}
+
+export interface TastingReport {
+  recipeId: string;
+  recipeName: string;
+  bridgeTag: string;
+  flavor: DishFlavorProfile;
+  localTaster: string;
+  localQuote: string;
+  tradTaster: string;
+  tradQuote: string;
+  suggestedPrice: number;
+}
+
+export function getDishFlavorProfile(r: RecipeDef): DishFlavorProfile {
+  let spicy = r.base === 'mapo' ? 5 : r.base === 'kung_pao' ? 3 : 1;
+  let wokHei = r.method === 'wok' ? 5 : r.method === 'fry' ? 4 : 2;
+  let sweetSour = r.base === 'kung_pao' ? 3 : 1;
+  let creamy = r.method === 'fry' ? 3 : 1;
+
+  if (r.twist === 'cheese') {
+    spicy = Math.max(1, spicy - 2);
+    creamy = 5;
+  } else if (r.twist === 'pineapple') {
+    spicy = Math.max(1, spicy - 1);
+    sweetSour = 5;
+  } else if (r.twist === 'bacon') {
+    wokHei = Math.min(5, wokHei + 1);
+    sweetSour = Math.min(5, sweetSour + 1);
+    creamy = Math.min(5, creamy + 2);
+  } else if (r.twist === 'choco') {
+    sweetSour = 4;
+    creamy = 4;
+  } else if (r.twist === 'icecream') {
+    spicy = 1;
+    sweetSour = 3;
+    creamy = 5;
+  }
+  return { spicy, wokHei, sweetSour, creamy };
+}
+
+export function generateTastingFeedback(r: RecipeDef): TastingReport {
+  const flavor = getDishFlavorProfile(r);
+  let bridgeTag = '地道老味道';
+  let localQuote = `火候利落，摆上今晚黑板可以卖到 $${r.price}。`;
+  let tradQuote = '基本功扎实，老街坊吃着顺口。';
+
+  if (r.isDarkCuisine) {
+    bridgeTag = '风味冲突';
+    localQuote = '味道层次打架了，建议换个更柔和的配料或火候。';
+    tradQuote = '这道太出格了，街坊一时半会儿接受不了。';
+  } else if (r.isFusion && flavor.spicy >= 2 && (r.twist === 'cheese' || r.twist === 'pineapple')) {
+    bridgeTag = '味蕾桥梁菜';
+    localQuote = `${r.twist === 'cheese' ? '芝士' : '煎菠萝'}刚好缓和了川菜辣口，本地客很容易入门，值 $${r.price + 1}！`;
+    tradQuote = '虽做了改良，但底味和锅气还在，带外国朋友来吃挺合适。';
+  } else if (r.isFusion && r.localScore >= 5) {
+    bridgeTag = '本地人气菜';
+    localQuote = `外脆内香又照顾了本地口味，今晚挂上黑板肯定抢手！`;
+    tradQuote = '做法巧，不油腻，年轻人应该会很喜欢。';
+  } else if (!r.isFusion && flavor.spicy >= 4) {
+    bridgeTag = '正宗川湘味';
+    localQuote = '辣度偏高，熟客或能吃辣的人会爱，定价别太激进。';
+    tradQuote = '这麻香和锅气太正了，跟在国内巷子口吃的一样！';
+  } else if (!r.isFusion) {
+    bridgeTag = '地道老味道';
+    localQuote = '干净顺口、老少咸宜，适合做今晚走量稳胆菜。';
+    tradQuote = '清清爽爽见功夫，老乡进门就认这一口。';
+  } else {
+    bridgeTag = '跨界试水';
+    localQuote = '搭配挺有意思，摆上黑板可以看看今晚街坊反响。';
+    tradQuote = '中式底子稳，稍微收点汁会更入味。';
+  }
+
+  return {
+    recipeId: r.id,
+    recipeName: r.name,
+    bridgeTag,
+    flavor,
+    localTaster: '克洛伊（本地口）',
+    localQuote,
+    tradTaster: '林阿婆（老乡口）',
+    tradQuote,
+    suggestedPrice: r.isDarkCuisine ? Math.max(12, r.price - 2) : r.price,
   };
 }
 

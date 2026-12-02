@@ -30,8 +30,8 @@
           <div class="store-meta">
             <div class="store-title-row">
               <strong id="hud-day-label">第 1 天</strong>
-              <span class="clock-chip" id="hud-clock">11:30</span>
-              <span class="cash-chip" id="hud-cash">$42</span>
+              <span class="clock-chip" id="hud-clock">白天筹备</span>
+              <span class="cash-chip" id="hud-cash">$48</span>
               <span class="grade-chip grade-A" id="hud-grade" title="纽约卫生局评级（及时洗盘清桌保持 A 级，享客流与小费加成）">A 级</span>
             </div>
             <div class="day-bar-track"><div class="day-bar-fill" id="hud-day-fill"></div></div>
@@ -40,7 +40,7 @@
               <span class="sep">·</span>
               <span class="stat-pill" title="本地街区人气"><span data-ico="statue" data-ico-size="13"></span><b id="hud-local">58</b></span>
               <span class="sep">·</span>
-              <span class="stat-pill" id="hud-plates-wrap" title="洁净餐盘 / 总餐盘（不足时点3D水槽洗盘）"><span data-ico="plate" data-ico-size="13"></span><b id="hud-plates">5/6</b></span>
+              <span class="stat-pill" id="hud-plates-wrap" title="洁净餐盘 / 总餐盘（不足时点3D水槽洗盘）"><span data-ico="plate" data-ico-size="13"></span><b id="hud-plates">6/6</b></span>
               <span class="sep">·</span>
               <span class="stat-pill" title="今日出单"><span data-ico="receipt" data-ico-size="13"></span><b id="hud-served">0</b></span>
               <span class="sep perf-sep">·</span>
@@ -49,9 +49,9 @@
           </div>
         </div>
         <div class="hud-chips-row">
-          <button class="market-chip" id="hud-market" title="今日纽约行情（点击打开备货与备餐）">
+          <button class="market-chip" id="hud-market" title="今日双供货车行情（点击打开采买与黑板菜单）">
             <span id="hud-market-icon"></span>
-            <span id="hud-market-text">芝士半价 · 融合热卖</span>
+            <span id="hud-market-text">农场芝士半价 · 融合热卖</span>
           </button>
           <span class="inspect-chip hidden" id="hud-inspect">卫生巡检中 · 8s</span>
         </div>
@@ -60,12 +60,12 @@
       <!-- Top-Right: Compact Controls -->
       <div class="hud-top-right">
         <div class="pill-group" role="group" aria-label="玩法模式">
-          <button class="pill-btn active" id="btn-mode-service" title="手动配料下锅、抢锅气、洗盘续茶"><span data-ico="cook_mode" data-ico-size="14"></span> 经营</button>
-          <button class="pill-btn" id="btn-mode-showcase" title="自动营业轻松观赏"><span data-ico="auto_mode" data-ico-size="14"></span> 自动</button>
+          <button class="pill-btn active" id="btn-mode-service" title="店长经营与员工排班"><span data-ico="cook_mode" data-ico-size="14"></span> 经营</button>
+          <button class="pill-btn" id="btn-mode-showcase" title="全自动轻松观赏"><span data-ico="auto_mode" data-ico-size="14"></span> 自动</button>
         </div>
 
         <div class="pill-group" role="group" aria-label="备货与日夜">
-          <button class="pill-btn" id="btn-open-prep" title="今日行情 / 食材进货 / 勾选菜单"><span data-ico="crate" data-ico-size="14"></span> 备货</button>
+          <button class="pill-btn" id="btn-open-prep" title="双供货车采买 / 精选 4 道黑板菜单"><span data-ico="crate" data-ico-size="14"></span> 采买</button>
           <button class="pill-btn icon-only active" id="btn-day" title="白天自然光"><span data-ico="sun" data-ico-size="15"></span></button>
           <button class="pill-btn icon-only" id="btn-night" title="夜晚暖光"><span data-ico="moon" data-ico-size="15"></span></button>
         </div>
@@ -97,7 +97,7 @@
       <nav class="hud-dock" aria-label="经营功能坞">
         <button class="dock-btn" data-tab="dishes">
           <span data-ico="lab" data-ico-size="16"></span>
-          <span class="dock-label">研发台</span>
+          <span class="dock-label">研发试吃</span>
         </button>
         <button class="dock-btn" data-tab="customize">
           <span data-ico="shop" data-ico-size="16"></span>
@@ -105,39 +105,66 @@
         </button>
         <button class="dock-btn" data-tab="biz">
           <span data-ico="menu" data-ico-size="16"></span>
-          <span class="dock-label">菜单</span>
+          <span class="dock-label">店务菜单</span>
         </button>
       </nav>
 
       <!-- Floating Restore Button when in Clean View Mode -->
       <button id="btn-exit-clean" class="exit-clean-btn hidden">恢复界面</button>
 
-      <!-- Pre-Shift Morning Prep, NYC Market Brief & Wholesale Stocking Modal -->
-      <div id="prep-modal" class="day-modal hidden" role="dialog" aria-modal="true" aria-label="晨间备餐与进货">
+      <!-- Dual-Supplier Wholesale Stocking & 4-Dish Chalkboard Planner Modal -->
+      <div id="prep-modal" class="day-modal hidden" role="dialog" aria-modal="true" aria-label="双车采买与黑板菜单">
         <div class="receipt-card prep-card">
           <div class="receipt-head">
-            <span class="store-seal">备</span>
+            <span class="store-seal">采</span>
             <div style="flex:1">
-              <h2 id="prep-title">第 1 天 · 晨间备餐与进货</h2>
-              <div class="rcpt-sub">MORNING PREP · WHOLESALE STOCK</div>
+              <h2 id="prep-title">第 1 天 · 双车采买与黑板菜单</h2>
+              <div class="rcpt-sub">CHINATOWN WHOLESALE &amp; LOCAL FARM</div>
             </div>
-            <span class="cash-chip" id="prep-cash">$42</span>
+            <span class="cash-chip" id="prep-cash">$48</span>
             <button class="drawer-close" id="btn-prep-close" title="关闭">✕</button>
           </div>
           <div class="prep-market-banner" id="prep-market-banner">
             <span class="prep-mkt-icon" id="prep-mkt-icon"></span>
-            <strong id="prep-mkt-text">芝士半价 · 融合热卖</strong>
+            <strong id="prep-mkt-text">农场芝士半价 · 融合热卖</strong>
           </div>
-          <div class="prep-section-title">晨间切配备菜（也可开门后点厨房 3D 案板切配）</div>
+          <div class="prep-section-title">晨间切配备菜（或直接点厨房 3D 案板免费切配）</div>
           <div class="prep-chop-row">
-            <span>切配葱姜蒜与秘制底料 · 前 5 道菜提速 28%</span>
+            <span>切配葱姜蒜与秘制底料 · 晚市前 5 道提速 28%</span>
             <button class="upgrade-buy-btn" id="btn-morning-chop">切配 -$4</button>
           </div>
-          <div class="prep-section-title">新鲜食材进货（开门后门外货车还会送来当晨补鲜箱）</div>
-          <div class="prep-stock-list" id="prep-stock-list"></div>
-          <div class="prep-section-title">今日在售菜单（点选上下架，至少保留 2 道）</div>
+          <div class="prep-section-title">唐人街干货车（中式底料）</div>
+          <div class="prep-stock-list" id="prep-stock-chinatown"></div>
+          <div class="prep-section-title">本地农场特价车（西式融合配料）</div>
+          <div class="prep-stock-list" id="prep-stock-farm"></div>
+          <div class="prep-section-title" id="prep-menu-title">今日黑板菜单（精选 2–4 道挂牌晚市）</div>
           <div class="prep-menu-chips" id="prep-menu-chips"></div>
-          <button class="action-btn prep-launch-btn" id="btn-launch-day">开门营业</button>
+          <button class="action-btn prep-launch-btn" id="btn-launch-day">完成采买 · 挂牌晚市 →</button>
+        </div>
+      </div>
+
+      <!-- Daily Neighborhood Street Event Choice Modal -->
+      <div id="event-modal" class="day-modal hidden" role="dialog" aria-modal="true" aria-label="今日街区来客">
+        <div class="receipt-card event-card">
+          <div class="receipt-head">
+            <span class="store-seal">邻</span>
+            <div style="flex:1">
+              <h2 id="ev-title">隔壁裁缝铺订晚饭团餐</h2>
+              <div class="rcpt-sub" id="ev-speaker">林阿婆 · 老街坊</div>
+            </div>
+            <button class="drawer-close" id="btn-event-close" title="稍后决定">✕</button>
+          </div>
+          <p class="event-desc" id="ev-desc"></p>
+          <div class="event-choices">
+            <button class="event-opt-btn opt-a" id="btn-ev-a">
+              <strong id="ev-a-label">选项 A</strong>
+              <span id="ev-a-detail"></span>
+            </button>
+            <button class="event-opt-btn opt-b" id="btn-ev-b">
+              <strong id="ev-b-label">选项 B</strong>
+              <span id="ev-b-detail"></span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -153,17 +180,19 @@
           </div>
           <div class="receipt-rows">
             <div class="rcpt-line"><span>今日出单</span><b id="rcpt-served">0 单</b></div>
+            <div class="rcpt-line"><span>今日畅销菜</span><b id="rcpt-topdish">暂无</b></div>
             <div class="rcpt-line"><span class="stat-pill"><span data-ico="wok" data-ico-size="13"></span>黄金锅气</span><b id="rcpt-wokhei">0 次</b></div>
             <div class="rcpt-line"><span>卫生评级</span><b id="rcpt-grade">A 级 (92分)</b></div>
             <div class="rcpt-line"><span>街坊常客</span><b id="rcpt-stars">1 ★</b></div>
             <div class="rcpt-line"><span>餐费收入</span><b id="rcpt-gross">+$0</b></div>
             <div class="rcpt-line"><span>小费奖金</span><b id="rcpt-tips">+$0</b></div>
-            <div class="rcpt-line neg"><span>食材进货</span><b id="rcpt-stock">-$0</b></div>
+            <div class="rcpt-line neg"><span>食材与事件支出</span><b id="rcpt-stock">-$0</b></div>
             <div class="rcpt-line neg"><span>余料损耗</span><b id="rcpt-spoil">0 份</b></div>
             <div class="rcpt-line neg"><span>纽约店租</span><b id="rcpt-rent">-$35</b></div>
+            <div class="rcpt-event-note hidden" id="rcpt-event-note"></div>
             <div class="rcpt-divider"></div>
             <div class="rcpt-line total"><span>本日净收</span><b id="rcpt-net">$0</b></div>
-            <div class="rcpt-line"><span>当前现金</span><b id="rcpt-cash">$42</b></div>
+            <div class="rcpt-line"><span>当前现金</span><b id="rcpt-cash">$48</b></div>
           </div>
           <div class="rcpt-rep-row">
             <span class="stat-pill"><span data-ico="lantern" data-ico-size="14"></span>老乡口碑 <b id="rcpt-trad">62</b></span>
@@ -173,7 +202,7 @@
             <button class="seg-btn" id="btn-rcpt-lab"><span data-ico="lab" data-ico-size="14"></span> 研发新菜</button>
             <button class="seg-btn" id="btn-rcpt-shop"><span data-ico="shop" data-ico-size="14"></span> 扩店升级</button>
           </div>
-          <button class="action-btn" id="btn-next-day">核算完毕 · 明日备餐与进货 →</button>
+          <button class="action-btn" id="btn-next-day">进入第 2 天 · 白天自由筹备 →</button>
         </div>
       </div>
 
@@ -181,15 +210,15 @@
       <aside id="side-drawer" class="side-drawer collapsed" aria-label="功能抽屉">
         <div class="drawer-header">
           <div class="drawer-tabs">
-            <button class="drawer-tab active" data-tab="dishes"><span data-ico="lab" data-ico-size="14"></span> 研发台</button>
+            <button class="drawer-tab active" data-tab="dishes"><span data-ico="lab" data-ico-size="14"></span> 研发试吃</button>
             <button class="drawer-tab" data-tab="customize"><span data-ico="shop" data-ico-size="14"></span> 扩店升级</button>
-            <button class="drawer-tab" data-tab="biz"><span data-ico="menu" data-ico-size="14"></span> 菜单</button>
+            <button class="drawer-tab" data-tab="biz"><span data-ico="menu" data-ico-size="14"></span> 店务菜单</button>
           </div>
           <button class="drawer-close" id="btn-drawer-close" title="收起">✕</button>
         </div>
 
         <div class="drawer-body">
-          <!-- TAB 1: Interactive Fusion Recipe Lab & 3D Dish Turntable -->
+          <!-- TAB 1: Interactive Fusion Recipe Lab, 4-Dim Flavor Profile & Live Regular Tasting -->
           <section class="tab-pane active" id="pane-dishes">
             <div class="dish-stage-wrap">
               <canvas id="dish-canvas"></canvas>
@@ -211,36 +240,38 @@
                 <b id="dish-local-dots">●●●●○</b>
               </div>
             </div>
+            <div class="flavor-4grid" id="lab-flavor-grid"></div>
+            <div class="tasting-card hidden" id="lab-tasting-card"></div>
 
-            <div class="section-label">① 选主料</div>
+            <div class="section-label">① 选中式基底</div>
             <div class="seg-group" id="lab-base"></div>
 
-            <div class="section-label">② 跨界加料（再点已选项可取消）</div>
+            <div class="section-label">② 搭本地配料（再点已选项可取消）</div>
             <div class="seg-group" id="lab-twist"></div>
 
-            <div class="section-label">③ 选火候</div>
+            <div class="section-label">③ 选中式火候</div>
             <div class="seg-group" id="lab-method"></div>
 
             <div class="lab-action-row">
-              <button class="action-btn" id="btn-add-menu">＋ 加入今日菜单</button>
-              <button class="seg-btn" id="btn-serve-dish"><span data-ico="plate" data-ico-size="14"></span> 试吃</button>
+              <button class="action-btn" id="btn-add-menu">＋ 挂上今日黑板</button>
+              <button class="seg-btn taste-cta" id="btn-serve-dish"><span data-ico="plate" data-ico-size="14"></span> 请街坊试吃</button>
             </div>
 
-            <div class="section-label">快速查看招牌菜</div>
+            <div class="section-label">已收录招牌菜谱</div>
             <div class="dish-grid" id="dish-preset-grid"></div>
           </section>
 
           <!-- TAB 2: Upgrade Shop & Diorama Customization -->
           <section class="tab-pane" id="pane-customize">
             <div class="shop-top-bar">
-              <span>现金：<b id="shop-cash-label">$42</b></span>
+              <span>现金：<b id="shop-cash-label">$48</b></span>
               <label class="sandbox-chk">
                 <input type="checkbox" id="chk-sandbox" />
                 <span>免费试装</span>
               </label>
             </div>
 
-            <div class="section-label">经营设备升级（永久增益）</div>
+            <div class="section-label">经营设备与团队进修（永久增益）</div>
             <div class="upgrade-list" id="shop-upgrade-list"></div>
 
             <div class="section-label">装修风格（提升人气）</div>
@@ -281,7 +312,7 @@
             </div>
           </section>
 
-          <!-- TAB 3: Active Menu Pricing, Hygiene & Neighborhood Regulars -->
+          <!-- TAB 3: Active Menu Pricing, Staff Roles, Hygiene & Neighborhood Regulars -->
           <section class="tab-pane" id="pane-biz">
             <div class="biz-summary-strip">
               <div class="biz-metric">
@@ -298,7 +329,25 @@
               </div>
             </div>
 
-            <div class="section-label">在售菜单与自主定价（影响客流与利润）</div>
+            <div class="section-label">员工岗位分工（随时可切）</div>
+            <div class="staff-role-panel">
+              <div class="staff-row">
+                <span>副厨小宝</span>
+                <div class="seg-group mini-seg">
+                  <button type="button" class="seg-btn active" data-sous="cook">自动掌勺</button>
+                  <button type="button" class="seg-btn" data-sous="support">洗碗补料</button>
+                </div>
+              </div>
+              <div class="staff-row">
+                <span>服务阿林</span>
+                <div class="seg-group mini-seg">
+                  <button type="button" class="seg-btn active" data-waiter="serve">主动传菜</button>
+                  <button type="button" class="seg-btn" data-waiter="hospitality">收桌沏茶</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="section-label">今日黑板在售菜与自主定价（最多精选 4 道）</div>
             <div class="menu-sheet" id="active-menu-list"></div>
 
             <div class="section-label">街坊常客档案（投其所好升星 · 小费与耐心加成）</div>
@@ -315,30 +364,53 @@
         </div>
       </aside>
 
-      <!-- Bottom-Center: Compact Tactile Kitchen Assembly Bar (Optional Toggleable Twist!) -->
-      <section id="kitchen-bar" class="kitchen-bar" aria-label="配料下锅台">
-        <div class="kb-top-row">
-          <div class="kb-tickets" id="kb-tickets"></div>
-          <div class="kb-preview" id="kb-preview"></div>
+      <!-- Bottom-Center: Adaptive Boss Command Bar (Daytime Prep <-> Snappy Evening 1-Tap Dispatch!) -->
+      <section id="boss-bar" class="boss-bar" aria-label="店长控制台">
+        <!-- Mode 1: Daytime Free-Prep Boss Strip -->
+        <div id="boss-prep-strip" class="boss-strip">
+          <div class="boss-prep-top">
+            <span class="phase-pill phase-day">白天自由筹备 · 无倒计时</span>
+            <span class="boss-buffs" id="boss-prep-buffs"></span>
+            <div class="boss-staff-mini">
+              <button type="button" class="staff-chip" id="btn-bar-sous" title="切换副厨小宝岗位">小宝：自动掌勺</button>
+              <button type="button" class="staff-chip" id="btn-bar-waiter" title="切换服务员阿林岗位">阿林：主动传菜</button>
+            </div>
+          </div>
+          <div class="boss-prep-actions">
+            <button type="button" class="boss-act-btn highlight" id="btn-day-event">
+              <span data-ico="bell" data-ico-size="15"></span>
+              <span id="btn-day-event-txt">街区来客 · 待决</span>
+            </button>
+            <button type="button" class="boss-act-btn" id="btn-day-stock">
+              <span data-ico="crate" data-ico-size="15"></span>
+              <span id="btn-day-stock-txt">双车采买 · 4/4菜</span>
+            </button>
+            <button type="button" class="boss-act-btn" id="btn-day-lab">
+              <span data-ico="lab" data-ico-size="15"></span>
+              <span>研发试吃</span>
+            </button>
+            <button type="button" class="boss-launch-btn" id="btn-start-evening">
+              <span data-ico="wok" data-ico-size="15"></span> 挂牌晚市 →
+            </button>
+          </div>
         </div>
-        <div class="kb-controls-row">
-          <div class="kb-col">
-            <span class="kb-col-lbl">主料</span>
-            <div class="kb-group" id="kb-base"></div>
+
+        <!-- Mode 2: Evening Golden Rush 1-Tap Dispatch Strip -->
+        <div id="boss-service-strip" class="boss-strip hidden">
+          <div class="boss-srv-top">
+            <span class="phase-pill phase-eve">晚市黄金档 · 点单即下锅</span>
+            <span class="boss-buffs" id="boss-eve-buffs"></span>
+            <div class="boss-staff-mini">
+              <button type="button" class="staff-chip" id="btn-eve-sous" title="切换副厨小宝岗位">小宝：自动掌勺</button>
+              <button type="button" class="staff-chip" id="btn-eve-waiter" title="切换服务员阿林岗位">阿林：主动传菜</button>
+            </div>
           </div>
-          <span class="kb-div" aria-hidden="true"></span>
-          <div class="kb-col">
-            <span class="kb-col-lbl">加料 · 再点取消</span>
-            <div class="kb-group" id="kb-twist"></div>
+          <div class="boss-srv-rail">
+            <div class="kb-tickets" id="kb-tickets"></div>
+            <button type="button" class="kb-fire-btn" id="btn-fire-wok" title="一键下锅当前客单 (Enter)">
+              <span data-ico="wok" data-ico-size="14"></span> 一键下锅
+            </button>
           </div>
-          <span class="kb-div" aria-hidden="true"></span>
-          <div class="kb-col">
-            <span class="kb-col-lbl">火候</span>
-            <div class="kb-group" id="kb-method"></div>
-          </div>
-          <button class="kb-fire-btn" id="btn-fire-wok" title="按所选配料下锅 (Enter)">
-            <span data-ico="wok" data-ico-size="14"></span> 下锅
-          </button>
         </div>
       </section>
     </div>
