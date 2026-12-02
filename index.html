@@ -32,6 +32,7 @@
               <strong id="hud-day-label">第 1 天</strong>
               <span class="clock-chip" id="hud-clock">11:30</span>
               <span class="cash-chip" id="hud-cash">$42</span>
+              <span class="grade-chip grade-A" id="hud-grade" title="纽约卫生局评级（及时洗盘清桌保持 A 级，享客流与小费加成）">A 级</span>
             </div>
             <div class="day-bar-track"><div class="day-bar-fill" id="hud-day-fill"></div></div>
             <div class="store-sub-row">
@@ -47,10 +48,13 @@
             </div>
           </div>
         </div>
-        <button class="market-chip" id="hud-market" title="今日纽约行情（点击打开备货）">
-          <span id="hud-market-icon"></span>
-          <span id="hud-market-text">芝士半价 · 融合热卖</span>
-        </button>
+        <div class="hud-chips-row">
+          <button class="market-chip" id="hud-market" title="今日纽约行情（点击打开备货与备餐）">
+            <span id="hud-market-icon"></span>
+            <span id="hud-market-text">芝士半价 · 融合热卖</span>
+          </button>
+          <span class="inspect-chip hidden" id="hud-inspect">卫生巡检中 · 8s</span>
+        </div>
       </header>
 
       <!-- Top-Right: Compact Controls -->
@@ -108,14 +112,14 @@
       <!-- Floating Restore Button when in Clean View Mode -->
       <button id="btn-exit-clean" class="exit-clean-btn hidden">恢复界面</button>
 
-      <!-- Pre-Shift NYC Market Brief, Inventory Stocking & Menu Curation Modal -->
-      <div id="prep-modal" class="day-modal hidden" role="dialog" aria-modal="true" aria-label="开市行情与备货">
+      <!-- Pre-Shift Morning Prep, NYC Market Brief & Wholesale Stocking Modal -->
+      <div id="prep-modal" class="day-modal hidden" role="dialog" aria-modal="true" aria-label="晨间备餐与进货">
         <div class="receipt-card prep-card">
           <div class="receipt-head">
-            <span class="store-seal">货</span>
+            <span class="store-seal">备</span>
             <div style="flex:1">
-              <h2 id="prep-title">第 1 天 · 备货与行情</h2>
-              <div class="rcpt-sub">NYC MARKET BRIEF · FRESH STOCK</div>
+              <h2 id="prep-title">第 1 天 · 晨间备餐与进货</h2>
+              <div class="rcpt-sub">MORNING PREP · WHOLESALE STOCK</div>
             </div>
             <span class="cash-chip" id="prep-cash">$42</span>
             <button class="drawer-close" id="btn-prep-close" title="关闭">✕</button>
@@ -124,7 +128,12 @@
             <span class="prep-mkt-icon" id="prep-mkt-icon"></span>
             <strong id="prep-mkt-text">芝士半价 · 融合热卖</strong>
           </div>
-          <div class="prep-section-title">新鲜食材进货（打烊未用完约损耗 35%）</div>
+          <div class="prep-section-title">晨间切配备菜（也可开门后点厨房 3D 案板切配）</div>
+          <div class="prep-chop-row">
+            <span>切配葱姜蒜与秘制底料 · 前 5 道菜提速 28%</span>
+            <button class="upgrade-buy-btn" id="btn-morning-chop">切配 -$4</button>
+          </div>
+          <div class="prep-section-title">新鲜食材进货（开门后门外货车还会送来当晨补鲜箱）</div>
           <div class="prep-stock-list" id="prep-stock-list"></div>
           <div class="prep-section-title">今日在售菜单（点选上下架，至少保留 2 道）</div>
           <div class="prep-menu-chips" id="prep-menu-chips"></div>
@@ -138,13 +147,15 @@
           <div class="receipt-head">
             <span class="store-seal">福</span>
             <div>
-              <h2 id="rcpt-title">第 1 天 · 打烊结算</h2>
-              <div class="rcpt-sub">FORTUNE WOK · DAILY RECEIPT</div>
+              <h2 id="rcpt-title">第 1 天 · 打烊核算</h2>
+              <div class="rcpt-sub">FORTUNE WOK · CLOSING LEDGER</div>
             </div>
           </div>
           <div class="receipt-rows">
             <div class="rcpt-line"><span>今日出单</span><b id="rcpt-served">0 单</b></div>
             <div class="rcpt-line"><span class="stat-pill"><span data-ico="wok" data-ico-size="13"></span>黄金锅气</span><b id="rcpt-wokhei">0 次</b></div>
+            <div class="rcpt-line"><span>卫生评级</span><b id="rcpt-grade">A 级 (92分)</b></div>
+            <div class="rcpt-line"><span>街坊常客</span><b id="rcpt-stars">1 ★</b></div>
             <div class="rcpt-line"><span>餐费收入</span><b id="rcpt-gross">+$0</b></div>
             <div class="rcpt-line"><span>小费奖金</span><b id="rcpt-tips">+$0</b></div>
             <div class="rcpt-line neg"><span>食材进货</span><b id="rcpt-stock">-$0</b></div>
@@ -162,7 +173,7 @@
             <button class="seg-btn" id="btn-rcpt-lab"><span data-ico="lab" data-ico-size="14"></span> 研发新菜</button>
             <button class="seg-btn" id="btn-rcpt-shop"><span data-ico="shop" data-ico-size="14"></span> 扩店升级</button>
           </div>
-          <button class="action-btn" id="btn-next-day">明日进货准备 →</button>
+          <button class="action-btn" id="btn-next-day">核算完毕 · 明日备餐与进货 →</button>
         </div>
       </div>
 
@@ -270,7 +281,7 @@
             </div>
           </section>
 
-          <!-- TAB 3: Active Menu & Live Shift Stats -->
+          <!-- TAB 3: Active Menu Pricing, Hygiene & Neighborhood Regulars -->
           <section class="tab-pane" id="pane-biz">
             <div class="biz-summary-strip">
               <div class="biz-metric">
@@ -278,17 +289,20 @@
                 <strong id="biz-served">0</strong>
               </div>
               <div class="biz-metric">
-                <span>黄金锅气</span>
-                <strong id="biz-wokhei">0</strong>
+                <span>卫生评级</span>
+                <strong id="biz-hygiene">A · 92</strong>
               </div>
               <div class="biz-metric">
-                <span>待炒/待上</span>
-                <strong id="biz-queue">0 / 0</strong>
+                <span>晨间备菜</span>
+                <strong id="biz-prep">0 / 5</strong>
               </div>
             </div>
 
-            <div class="section-label">当前在售菜单（顾客实时点单）</div>
+            <div class="section-label">在售菜单与自主定价（影响客流与利润）</div>
             <div class="menu-sheet" id="active-menu-list"></div>
+
+            <div class="section-label">街坊常客档案（投其所好升星 · 小费与耐心加成）</div>
+            <div class="regulars-list" id="regulars-list"></div>
 
             <div class="section-label">性能监控</div>
             <div class="perf-box" id="perf-detail-box">

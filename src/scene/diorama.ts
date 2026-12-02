@@ -15,7 +15,11 @@ export type StationHit =
   | { kind: 'wok'; index: number }
   | { kind: 'pass' }
   | { kind: 'table'; index: number }
-  | { kind: 'courier' };
+  | { kind: 'courier' }
+  | { kind: 'supply_crate' }
+  | { kind: 'parcel' }
+  | { kind: 'chalkboard' }
+  | { kind: 'prep_board' };
 
 export interface TableSlot {
   id: number;
@@ -45,12 +49,16 @@ export interface DioramaController {
   setKitchenTier: (tier: 'standard' | 'upgraded') => void;
   setDishwasherUpgrade: (owned: boolean) => void;
   setTeaStationUpgrade: (owned: boolean) => void;
+  setHealthGrade: (grade: 'A' | 'B' | 'C') => void;
   setSignboardStyle: (style: 'crimson' | 'walnut' | 'modern') => void;
   setFloorStyle: (style: 'oak' | 'terrazzo' | 'tile') => void;
   setWallStyle: (style: 'cream' | 'celadon' | 'brick') => void;
   setTakeoutUpgrade: (upgraded: boolean) => void;
   setDecorLanterns: (visible: boolean) => void;
   setFunnyMenu: (funny: boolean) => void;
+  setDeliveryVan: (visible: boolean, zPos: number) => void;
+  setCurbCrates: (visible: boolean) => void;
+  setCurbParcel: (visible: boolean) => void;
   placeDishOnTable: (
     tableIndex: number,
     dishId: DishId,
@@ -236,7 +244,7 @@ export function buildRestaurantDiorama(
   binRim.position.set(-6.95, 0.64, -1.75);
   streetProps.add(binRim);
 
-  // Wooden Sidewalk A-Frame Menu Board at (-5.92, -0.04, 1.38)
+  // Wooden Sidewalk A-Frame Menu Board at (-5.92, -0.04, 1.38) — Directly Clickable to flip Street Promo!
   const aframe = new THREE.Group();
   aframe.position.set(-5.92, -0.04, 1.38);
   aframe.rotation.y = 0.28;
@@ -253,7 +261,102 @@ export function buildRestaurantDiorama(
   chalkFace.rotation.order = 'YXZ';
   chalkFace.rotation.x = -0.19;
   aframe.add(chalkFace);
+  aframe.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) o.userData.stationHit = { kind: 'chalkboard' } as StationHit;
+  });
+  interactiveTargets.push(aframe);
   streetProps.add(aframe);
+
+  // Exterior Interactive #1: Miniature 3D Chinatown Wholesale Delivery Van on the asphalt street!
+  const deliveryVanGroup = new THREE.Group();
+  deliveryVanGroup.position.set(-7.98, -0.07, -6.5);
+  const vanCreamMat = new THREE.MeshStandardMaterial({ color: 0xf2e9d6, roughness: 0.48 });
+  const vanJadeMat = new THREE.MeshStandardMaterial({ color: 0x31624a, roughness: 0.52 });
+  const vanRedMat = new THREE.MeshStandardMaterial({ color: 0xa83629, roughness: 0.48 });
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x242322, roughness: 0.88 });
+  const hubMat = new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.32, metalness: 0.6 });
+  const headlightMat = new THREE.MeshStandardMaterial({
+    color: 0xfff0c4,
+    emissive: new THREE.Color(0xffcc66),
+    emissiveIntensity: 0.9,
+    roughness: 0.25,
+  });
+  nightEmissives.push({ mat: headlightMat, day: 0.45, night: 1.8 });
+  // Cargo box + lower jade skirt + crimson side stripe
+  deliveryVanGroup.add(shadowBox(1.18, 0.92, 2.05, vanCreamMat, 0, 0.86, -0.25));
+  deliveryVanGroup.add(shadowBox(1.22, 0.34, 2.08, vanJadeMat, 0, 0.48, -0.25));
+  deliveryVanGroup.add(shadowBox(1.23, 0.08, 1.98, vanRedMat, 0, 0.68, -0.25));
+  // Rounded cab front + windshield + bumper
+  deliveryVanGroup.add(shadowBox(1.14, 0.84, 0.72, vanCreamMat, 0, 0.78, 1.08));
+  deliveryVanGroup.add(shadowBox(1.16, 0.34, 0.74, vanJadeMat, 0, 0.48, 1.08));
+  deliveryVanGroup.add(shadowBox(1.02, 0.36, 0.06, mats.glassClear, 0, 0.95, 1.44));
+  deliveryVanGroup.add(shadowBox(1.22, 0.12, 0.14, mats.stainlessSteel, 0, 0.30, 1.48));
+  // Headlights
+  for (const hx of [-0.38, 0.38]) {
+    const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 12), headlightMat);
+    hl.rotation.x = Math.PI / 2;
+    hl.position.set(hx, 0.50, 1.46);
+    deliveryVanGroup.add(hl);
+  }
+  // 4 Wheels + Hubcaps
+  const wheelGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.16, 16);
+  const hubGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.17, 12);
+  for (const wx of [-0.58, 0.58]) {
+    for (const wz of [-0.78, 0.96]) {
+      const w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(wx, 0.24, wz);
+      w.castShadow = true;
+      deliveryVanGroup.add(w);
+      const hub = new THREE.Mesh(hubGeo, hubMat);
+      hub.rotation.z = Math.PI / 2;
+      hub.position.set(wx, 0.24, wz);
+      deliveryVanGroup.add(hub);
+    }
+  }
+  deliveryVanGroup.visible = false;
+  streetProps.add(deliveryVanGroup);
+
+  // Exterior Interactive #2: Clickable Curbside Fresh-Produce Supply Crates outside front window!
+  const curbCrateGroup = new THREE.Group();
+  curbCrateGroup.position.set(-6.12, -0.04, -0.42);
+  const vegGreenMat = new THREE.MeshStandardMaterial({ color: 0x4b8744, roughness: 0.80 });
+  const chiliRedMat = new THREE.MeshStandardMaterial({ color: 0xc23a29, roughness: 0.65 });
+  const cheeseGoldMat = new THREE.MeshStandardMaterial({ color: 0xe6b445, roughness: 0.62 });
+  curbCrateGroup.add(shadowBox(0.56, 0.32, 0.44, mats.woodTableOak, 0, 0.16, 0));
+  curbCrateGroup.add(shadowBox(0.48, 0.28, 0.38, mats.cardboardBox, 0.04, 0.46, -0.04));
+  // Fresh produce peeking out of the side crate
+  curbCrateGroup.add(shadowBox(0.40, 0.24, 0.36, mats.woodTableOak, -0.04, 0.12, 0.44));
+  for (let i = 0; i < 4; i++) {
+    const veg = new THREE.Mesh(
+      new THREE.SphereGeometry(0.068, 10, 8),
+      i % 3 === 0 ? vegGreenMat : i % 3 === 1 ? chiliRedMat : cheeseGoldMat
+    );
+    veg.position.set(-0.14 + (i % 2) * 0.16, 0.27, 0.36 + Math.floor(i / 2) * 0.15);
+    veg.castShadow = true;
+    curbCrateGroup.add(veg);
+  }
+  curbCrateGroup.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) o.userData.stationHit = { kind: 'supply_crate' } as StationHit;
+  });
+  interactiveTargets.push(curbCrateGroup);
+  curbCrateGroup.visible = false;
+  streetProps.add(curbCrateGroup);
+
+  // Exterior Interactive #3: Doorstep Chinatown Spice & Ingredient Express Parcel!
+  const curbParcelGroup = new THREE.Group();
+  curbParcelGroup.position.set(-5.88, -0.04, 2.02);
+  curbParcelGroup.rotation.y = -0.22;
+  curbParcelGroup.add(shadowBox(0.36, 0.24, 0.30, mats.kraftPaper, 0, 0.12, 0));
+  curbParcelGroup.add(shadowBox(0.37, 0.035, 0.04, vanRedMat, 0, 0.13, 0));
+  curbParcelGroup.add(shadowBox(0.04, 0.25, 0.31, vanRedMat, 0, 0.125, 0));
+  curbParcelGroup.add(shadowBox(0.14, 0.01, 0.10, mats.ceramicWhite, 0.07, 0.246, 0.05));
+  curbParcelGroup.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) o.userData.stationHit = { kind: 'parcel' } as StationHit;
+  });
+  interactiveTargets.push(curbParcelGroup);
+  curbParcelGroup.visible = false;
+  streetProps.add(curbParcelGroup);
 
   // =========================================================
   // 4. EXTERIOR STOREFRONT FACADE (X = -5.18) + INTERIOR WALLS
@@ -917,7 +1020,12 @@ export function buildRestaurantDiorama(
   prep.add(steamer);
 
   // Wooden Butcher Chopping Block + Cleaver + Chopped Green Scallions & Chili Prep Bowl!
-  prep.add(shadowBox(0.46, 0.045, 0.34, mats.woodTableOak, 0.44, 0.93, 0.06));
+  const chopBoard = shadowBox(0.46, 0.045, 0.34, mats.woodTableOak, 0.44, 0.93, 0.06);
+  prep.add(chopBoard);
+  prep.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) o.userData.stationHit = { kind: 'prep_board' } as StationHit;
+  });
+  interactiveTargets.push(prep);
   const cleaverBlade = shadowBox(0.16, 0.008, 0.085, mats.stainlessSteel, 0.48, 0.96, 0.08);
   cleaverBlade.rotation.y = 0.35;
   prep.add(cleaverBlade);
@@ -1598,6 +1706,9 @@ export function buildRestaurantDiorama(
     setTeaStationUpgrade(owned: boolean) {
       teaStationUpgradeGroup.visible = owned;
     },
+    setHealthGrade(grade: 'A' | 'B' | 'C') {
+      gradeAFace.material = mats.nycGradeMats[grade];
+    },
     setSignboardStyle(style) {
       signFace.material =
         style === 'crimson'
@@ -1632,6 +1743,16 @@ export function buildRestaurantDiorama(
     },
     setFunnyMenu(funny: boolean) {
       chalkFace.material = funny ? mats.aFrameMenuFunnyMat : mats.aFrameMenuMat;
+    },
+    setDeliveryVan(visible: boolean, zPos: number) {
+      deliveryVanGroup.visible = visible;
+      deliveryVanGroup.position.z = zPos;
+    },
+    setCurbCrates(visible: boolean) {
+      curbCrateGroup.visible = visible;
+    },
+    setCurbParcel(visible: boolean) {
+      curbParcelGroup.visible = visible;
     },
     placeDishOnTable,
     clearTableDish,
