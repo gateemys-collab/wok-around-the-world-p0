@@ -34,6 +34,7 @@ export interface MaterialBank {
   ceramicWhite: THREE.MeshStandardMaterial;
   riceSackMat: THREE.MeshStandardMaterial;
   aFrameMenuMat: THREE.MeshStandardMaterial;
+  aFrameMenuFunnyMat: THREE.MeshStandardMaterial;
   wallMenuMat: THREE.MeshStandardMaterial;
   artFramePrint1: THREE.MeshStandardMaterial;
   artFramePrint2: THREE.MeshStandardMaterial;
@@ -187,49 +188,57 @@ function createSignTexture(style: 'crimson' | 'walnut' | 'modern'): THREE.Canvas
   });
 }
 
-function createChalkboardTexture(): THREE.CanvasTexture {
+function createChalkboardTexture(funny = false): THREE.CanvasTexture {
   return makeCanvasTexture(384, 512, (ctx, w, h) => {
     ctx.fillStyle = '#28302c';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#d8cbb0';
+    ctx.strokeStyle = funny ? '#e5aa52' : '#d8cbb0';
     ctx.lineWidth = 4;
     ctx.strokeRect(18, 18, w - 36, h - 36);
 
     ctx.fillStyle = '#ebd9b4';
-    ctx.font = 'bold 34px "Noto Serif SC", serif';
+    ctx.font = 'bold 32px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText('今日主厨推荐', w / 2, 74);
-    ctx.font = '600 20px Georgia, serif';
-    ctx.fillStyle = '#c5b89c';
-    ctx.fillText("CHEF'S SPECIALS", w / 2, 106);
+    ctx.fillText(funny ? '老板瞎翻译菜单' : '今日主厨推荐', w / 2, 72);
+    ctx.font = '600 18px Georgia, serif';
+    ctx.fillStyle = funny ? '#f0b85a' : '#c5b89c';
+    ctx.fillText(funny ? 'LOST IN TRANSLATION' : "CHEF'S SPECIALS", w / 2, 104);
 
     ctx.strokeStyle = 'rgba(235,217,180,0.4)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(52, 126);
-    ctx.lineTo(w - 52, 126);
+    ctx.moveTo(52, 124);
+    ctx.lineTo(w - 52, 124);
     ctx.stroke();
 
-    const items = [
-      ['宫保鸡丁', 'Kung Pao Chicken', '$16'],
-      ['麻婆豆腐', 'Mapo Tofu', '$14'],
-      ['手包水饺', 'Pork Dumplings', '$12'],
-      ['芝士炸饺子', 'Cheese Fried Jiaozi', '$13'],
-      ['蛋炒饭', 'Wok Egg Fried Rice', '$12'],
-    ];
+    const items = funny
+      ? [
+          ['夫妻肺片', 'Husband & Wife Lung Slices', '$15'],
+          ['蚂蚁上树', 'Ants Climbing a Tree', '$13'],
+          ['菠萝麻婆豆腐', 'Pineapple Mapo Chaos', '$15'],
+          ['芝士炸饺子', 'Illegal Cheese Jiaozi', '$13'],
+          ['巧克力小笼包', 'Betrayal Soup Bao', '$14'],
+        ]
+      : [
+          ['宫保鸡丁', 'Kung Pao Chicken', '$16'],
+          ['麻婆豆腐', 'Mapo Tofu', '$14'],
+          ['手包水饺', 'Pork Dumplings', '$12'],
+          ['芝士炸饺子', 'Cheese Fried Jiaozi', '$13'],
+          ['蛋炒饭', 'Wok Egg Fried Rice', '$12'],
+        ];
     let y = 172;
     for (const [zh, en, price] of items) {
       ctx.textAlign = 'left';
       ctx.fillStyle = '#f2ead8';
-      ctx.font = '600 24px "Noto Sans SC", sans-serif';
-      ctx.fillText(zh, 38, y);
+      ctx.font = '600 23px sans-serif';
+      ctx.fillText(zh, 34, y);
       ctx.textAlign = 'right';
       ctx.fillStyle = '#e4b35d';
-      ctx.fillText(price, w - 38, y);
+      ctx.fillText(price, w - 34, y);
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#a8b0a8';
+      ctx.fillStyle = funny ? '#e9c892' : '#a8b0a8';
       ctx.font = '400 15px sans-serif';
-      ctx.fillText(en, 38, y + 22);
+      ctx.fillText(en, 34, y + 22);
       y += 62;
     }
   });
@@ -413,7 +422,8 @@ export function createMaterialBank(): MaterialBank {
     ceramicWhite: new THREE.MeshStandardMaterial({ color: 0xf1ece2, roughness: 0.22 }),
 
     riceSackMat: new THREE.MeshStandardMaterial({ map: createRiceSackTexture(), roughness: 0.90 }),
-    aFrameMenuMat: new THREE.MeshStandardMaterial({ map: createChalkboardTexture(), roughness: 0.78 }),
+    aFrameMenuMat: new THREE.MeshStandardMaterial({ map: createChalkboardTexture(false), roughness: 0.78 }),
+    aFrameMenuFunnyMat: new THREE.MeshStandardMaterial({ map: createChalkboardTexture(true), roughness: 0.78 }),
     wallMenuMat: new THREE.MeshStandardMaterial({ map: createWallMenuTexture(), roughness: 0.65 }),
     artFramePrint1: new THREE.MeshStandardMaterial({ map: createArtPrintTexture(1), roughness: 0.70 }),
     artFramePrint2: new THREE.MeshStandardMaterial({ map: createArtPrintTexture(2), roughness: 0.70 }),

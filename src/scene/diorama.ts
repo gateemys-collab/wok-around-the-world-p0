@@ -31,6 +31,7 @@ export interface DioramaController {
   setWallStyle: (style: 'cream' | 'celadon' | 'brick') => void;
   setTakeoutUpgrade: (upgraded: boolean) => void;
   setDecorLanterns: (visible: boolean) => void;
+  setFunnyMenu: (funny: boolean) => void;
   placeDishOnTable: (
     tableIndex: number,
     dishId: DishId,
@@ -982,6 +983,9 @@ export function buildRestaurantDiorama(
     },
     setDecorLanterns(visible: boolean) {
       decorLanternsGroup.visible = visible;
+    },
+    setFunnyMenu(funny: boolean) {
+      chalkFace.material = funny ? mats.aFrameMenuFunnyMat : mats.aFrameMenuMat;
     },
     placeDishOnTable,
     setNightFactor(t: number) {

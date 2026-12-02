@@ -345,15 +345,21 @@ async function bootstrap() {
   const dishNameZh = document.getElementById('dish-name-zh')!;
   const dishNameEn = document.getElementById('dish-name-en')!;
   const dishStyleTag = document.getElementById('dish-style-tag')!;
+  const dishShockDots = document.getElementById('dish-shock-dots')!;
+  const dishYumDots = document.getElementById('dish-yum-dots')!;
   const dishDesc = document.getElementById('dish-desc')!;
+
+  const makeDots = (n: number) => '●'.repeat(n) + '○'.repeat(Math.max(0, 5 - n));
 
   const syncDishMeta = (id: DishId) => {
     const spec = DISH_CATALOG.find((d) => d.id === id) ?? DISH_CATALOG[0];
     dishNameZh.textContent = spec.nameZh;
     dishNameEn.textContent = spec.nameEn;
     dishStyleTag.textContent = spec.styleTag;
+    dishShockDots.textContent = makeDots(spec.shockLevel);
+    dishYumDots.textContent = makeDots(spec.yumLevel);
     dishDesc.textContent = spec.desc;
-    dishBadge.textContent = spec.category === 'fusion' ? '创意改良融合' : '传统经典中餐';
+    dishBadge.textContent = spec.category === 'fusion' ? '创意整活融合' : '传统经典中餐';
     dishBadge.classList.toggle('fusion', spec.category === 'fusion');
 
     dishGrid.querySelectorAll<HTMLButtonElement>('.dish-card-btn').forEach((b) => {
@@ -371,14 +377,15 @@ async function bootstrap() {
     const btn = document.createElement('button');
     btn.className = 'dish-card-btn';
     btn.dataset.dish = d.id;
-    btn.innerHTML = `<strong>${d.nameZh}</strong><span>${d.category === 'fusion' ? '✦ 创意融合' : '经典传统'}</span>`;
+    btn.innerHTML = `<strong>${d.nameZh}</strong><span>${d.category === 'fusion' ? '✦ 整活融合' : '经典传统'}</span>`;
     btn.addEventListener('click', () => {
       dishViewer.selectPreset(d.id);
       syncDishMeta(d.id);
     });
     dishGrid.appendChild(btn);
   });
-  syncDishMeta('kung_pao');
+  syncDishMeta('pineapple_mapo_tofu');
+  dishViewer.selectPreset('pineapple_mapo_tofu');
 
   const wireSeg = (containerId: string, onSelect: (val: string) => void) => {
     const rootEl = document.getElementById(containerId)!;
@@ -395,12 +402,7 @@ async function bootstrap() {
   wireSeg('mod-topping', (val) => dishViewer.setTopping(val as ToppingType));
 
   document.getElementById('btn-serve-dish')!.addEventListener('click', () => {
-    // Serve current modular dish straight onto front-center Table 3 and zoom into dining!
-    diorama.placeDishOnTable(2, dishViewer.currentDishId, {
-      container: dishViewer.currentContainer,
-      topping: dishViewer.currentTopping,
-    });
-    diorama.placeDishOnTable(3, dishViewer.currentDishId, {
+    simulation.triggerTastingReaction(dishViewer.currentDishId, {
       container: dishViewer.currentContainer,
       topping: dishViewer.currentTopping,
     });
@@ -420,6 +422,9 @@ async function bootstrap() {
   });
   (document.getElementById('chk-decor') as HTMLInputElement).addEventListener('change', (e) => {
     diorama.setDecorLanterns((e.target as HTMLInputElement).checked);
+  });
+  (document.getElementById('chk-funny-menu') as HTMLInputElement).addEventListener('change', (e) => {
+    diorama.setFunnyMenu((e.target as HTMLInputElement).checked);
   });
 
   // --- Tab 3: Mock Management Tickets Focus Camera ---
@@ -466,6 +471,7 @@ async function bootstrap() {
       el.style.left = `${sx.toFixed(1)}px`;
       el.style.top = `${sy.toFixed(1)}px`;
       el.style.opacity = '1';
+      el.className = `spatial-bubble${item.mood && item.mood !== 'normal' ? ` mood-${item.mood}` : ''}`;
       el.innerHTML = `${item.spinning ? '<span class="ring-mini"></span>' : `<span>${item.icon}</span>`}<span>${item.text}</span>`;
     }
     for (const [id, el] of bubbleEls.entries()) {
@@ -543,6 +549,10 @@ async function bootstrap() {
       }
       renderFrame(0.016);
     },
+    triggerTaste: (id: DishId) => {
+      simulation.triggerTastingReaction(id);
+    },
+    setFunnyMenu: (v: boolean) => diorama.setFunnyMenu(v),
     benchmarkFrames: (n = 5) => {
       const times: number[] = [];
       for (let i = 0; i < n; i++) {

@@ -112,19 +112,23 @@ def run():
         page.evaluate("() => { window.__WOK_P0__.setTimeMode('day'); window.__WOK_P0__.setPreset('kitchen'); }")
         snap('03-kitchen-closeup.jpg')
 
-        # 4. Dining Area Close-up (Day)
-        page.evaluate("() => { window.__WOK_P0__.setPreset('dining'); }")
+        # 4. Dining Area Close-up — Shock reaction to Pineapple Mapo Tofu!
+        page.evaluate("() => { window.__WOK_P0__.setPreset('dining'); window.__WOK_P0__.triggerTaste('pineapple_mapo_tofu'); window.__WOK_P0__.stepSim(10, 0.05); }")
         snap('04-dining-closeup.jpg')
 
-        # 5. Storefront Exterior (Day) — advance simulation 2.5s so courier & customer walk up & swing glass door inward!
-        page.evaluate("() => { window.__WOK_P0__.setPreset('storefront'); window.__WOK_P0__.stepSim(50, 0.05); }")
+        # 4b. Dining Area Close-up — 3 seconds later: "真香" Starry-Eye Yum reaction!
+        page.evaluate("() => { window.__WOK_P0__.stepSim(58, 0.05); }")
+        snap('04b-dining-yum-reaction.jpg')
+
+        # 5. Storefront Exterior (Day) — with Lost-in-Translation chalkboard & courier entering!
+        page.evaluate("() => { window.__WOK_P0__.setPreset('storefront'); window.__WOK_P0__.setFunnyMenu(true); window.__WOK_P0__.stepSim(8, 0.05); }")
         snap('05-storefront-exterior.jpg')
 
-        # 6. Dish Prototyping Showcase (Cheese Fried Dumplings & Pineapple Mapo Tofu)
+        # 6. Dish Prototyping Showcase (Cheese Fried Dumplings & Ice-Cream Mantou)
         page.evaluate("() => { window.__WOK_P0__.setPreset('overview'); window.__WOK_P0__.openDrawer('dishes'); window.__WOK_P0__.selectDish('cheese_fried_dumplings'); }")
         snap('06-dishes-cheese-jiaozi.jpg')
 
-        page.evaluate("() => { window.__WOK_P0__.selectDish('pineapple_mapo_tofu'); }")
+        page.evaluate("() => { window.__WOK_P0__.selectDish('icecream_mantou'); }")
         snap('06b-dishes-pineapple-mapo.jpg')
 
         # 7. Scene Extensibility & Upgrade Showcase (via real UI button clicks!)

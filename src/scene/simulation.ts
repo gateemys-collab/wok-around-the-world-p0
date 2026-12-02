@@ -1,7 +1,15 @@
 import * as THREE from 'three';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { AssetBank, CharacterId } from './assets';
 import type { DioramaController } from './diorama';
-import { DishComposer, type DishId } from './dishes';
+import {
+  DISH_CATALOG,
+  DishComposer,
+  type ContainerType,
+  type DishId,
+  type ToppingType,
+} from './dishes';
+import { createExpressionBank, type ExpressionBank, type ExpressionId } from './expressions';
 
 export interface SpatialBubbleData {
   id: string;
@@ -9,164 +17,199 @@ export interface SpatialBubbleData {
   text: string;
   icon: string;
   spinning?: boolean;
+  mood?: 'normal' | 'shock' | 'yum' | 'spicy';
   visible: boolean;
 }
 
-interface JointRig {
-  root: THREE.Group;
-  hips?: THREE.Object3D;
-  chest?: THREE.Object3D;
-  head?: THREE.Object3D;
-  shL?: THREE.Object3D;
-  shR?: THREE.Object3D;
-  elL?: THREE.Object3D;
-  elR?: THREE.Object3D;
-  thL?: THREE.Object3D;
-  thR?: THREE.Object3D;
-  knL?: THREE.Object3D;
-  knR?: THREE.Object3D;
-  hipsRestY: number;
+interface BoneEntry {
+  bone: THREE.Bone;
+  restQuat: THREE.Quaternion;
+  restPos: THREE.Vector3;
+  curX: number;
+  curY: number;
+  curZ: number;
 }
 
-function extractRig(model: THREE.Group): JointRig {
-  const rig: JointRig = { root: model, hipsRestY: 0.90 };
+interface SkinnedRig {
+  root: THREE.Object3D;
+  bones: Record<string, BoneEntry>;
+  curHipsDrop: number;
+}
+
+const _tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+const _tmpQuat = new THREE.Quaternion();
+
+function extractSkinnedRig(model: THREE.Object3D): SkinnedRig {
+  const bones: Record<string, BoneEntry> = {};
   model.traverse((o) => {
-    switch (o.name) {
-      case 'J_hips':
-        rig.hips = o;
-        rig.hipsRestY = o.position.y;
-        break;
-      case 'J_chest':
-        rig.chest = o;
-        break;
-      case 'J_head':
-        rig.head = o;
-        break;
-      case 'J_shoulder_L':
-        rig.shL = o;
-        break;
-      case 'J_shoulder_R':
-        rig.shR = o;
-        break;
-      case 'J_elbow_L':
-        rig.elL = o;
-        break;
-      case 'J_elbow_R':
-        rig.elR = o;
-        break;
-      case 'J_thigh_L':
-        rig.thL = o;
-        break;
-      case 'J_thigh_R':
-        rig.thR = o;
-        break;
-      case 'J_knee_L':
-        rig.knL = o;
-        break;
-      case 'J_knee_R':
-        rig.knR = o;
-        break;
+    if ((o as THREE.Bone).isBone) {
+      const b = o as THREE.Bone;
+      bones[b.name] = {
+        bone: b,
+        restQuat: b.quaternion.clone(),
+        restPos: b.position.clone(),
+        curX: 0,
+        curY: 0,
+        curZ: 0,
+      };
+    }
+    if ((o as THREE.Mesh).isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+      // Avoid frustum culling flicker on animated SkinnedMeshes
+      o.frustumCulled = false;
     }
   });
-  return rig;
+  return { root: model, bones, curHipsDrop: 0 };
 }
 
-type PoseMode = 'idle' | 'walk' | 'sit_eat' | 'cook' | 'carry_walk' | 'wait';
+function setBoneDelta(
+  entry: BoneEntry | undefined,
+  rx: number,
+  ry: number,
+  rz: number,
+  lerp: number,
+  inParentSpace = true
+) {
+  if (!entry) return;
+  entry.curX = THREE.MathUtils.lerp(entry.curX, rx, lerp);
+  entry.curY = THREE.MathUtils.lerp(entry.curY, ry, lerp);
+  entry.curZ = THREE.MathUtils.lerp(entry.curZ, rz, lerp);
+  _tmpEuler.set(entry.curX, entry.curY, entry.curZ, 'XYZ');
+  _tmpQuat.setFromEuler(_tmpEuler);
+  if (inParentSpace) {
+    entry.bone.quaternion.copy(_tmpQuat).multiply(entry.restQuat);
+  } else {
+    entry.bone.quaternion.copy(entry.restQuat).multiply(_tmpQuat);
+  }
+}
 
-function applyPose(rig: JointRig, mode: PoseMode, phase: number, dt: number) {
-  const lerp = Math.min(1, dt * 10);
-  const lerpRot = (obj: THREE.Object3D | undefined, rx: number, ry: number, rz: number) => {
-    if (!obj) return;
-    obj.rotation.x = THREE.MathUtils.lerp(obj.rotation.x, rx, lerp);
-    obj.rotation.y = THREE.MathUtils.lerp(obj.rotation.y, ry, lerp);
-    obj.rotation.z = THREE.MathUtils.lerp(obj.rotation.z, rz, lerp);
-  };
+type PoseMode = 'idle' | 'walk' | 'sit_eat' | 'sit_shock' | 'sit_yum' | 'cook' | 'carry_walk' | 'wait';
 
-  let hipsY = rig.hipsRestY;
-  let chestX = 0;
-  let chestY = 0;
-  let headX = 0;
-  let headY = 0;
-  let shLX = 0, shRX = 0, elLX = 0, elRX = 0;
-  let thLX = 0, thRX = 0, knLX = 0, knRX = 0;
+function applySkinnedPose(rig: SkinnedRig, mode: PoseMode, phase: number, dt: number) {
+  const lerp = Math.min(1, dt * 11);
+  const B = rig.bones;
+
+  let hipsDrop = 0;
+  let spineX = 0, spineY = 0, spineZ = 0;
+  let headX = 0, headY = 0, headZ = 0;
+  let uaLX = 0, uaLZ = 0.10, laLX = 0;
+  let uaRX = 0, uaRZ = -0.10, laRX = 0;
+  let thLX = 0, thRX = 0, shLX = 0, shRX = 0;
 
   if (mode === 'walk' || mode === 'carry_walk') {
-    const s = Math.sin(phase * 6.8);
-    const c = Math.cos(phase * 6.8);
-    hipsY = rig.hipsRestY + Math.abs(c) * 0.025;
-    thLX = s * 0.52;
-    thRX = -s * 0.52;
-    knLX = Math.max(0, -c) * 0.55;
-    knRX = Math.max(0, c) * 0.55;
-    chestY = -s * 0.06;
+    const s = Math.sin(phase * 7.2);
+    const c = Math.cos(phase * 7.2);
+    // Jaunty stop-motion walk bounce!
+    hipsDrop = -Math.abs(c) * 0.032;
+    spineY = -s * 0.10;
+    spineZ = s * 0.05;
+    headZ = -s * 0.04;
+    thLX = -s * 0.56;
+    thRX = s * 0.56;
+    shLX = Math.max(0, -c) * 0.62;
+    shRX = Math.max(0, c) * 0.62;
+
     if (mode === 'walk') {
-      shLX = -s * 0.42;
-      shRX = s * 0.42;
-      elLX = -0.18 - Math.max(0, s) * 0.25;
-      elRX = -0.18 - Math.max(0, -s) * 0.25;
+      uaLX = s * 0.48;
+      uaRX = -s * 0.48;
+      laLX = -0.22 - Math.max(0, -s) * 0.25;
+      laRX = -0.22 - Math.max(0, s) * 0.25;
     } else {
-      // Holding serving tray steady in front!
-      shLX = -0.58;
-      shRX = -0.58;
-      elLX = -0.92;
-      elRX = -0.92;
+      // Holding serving tray carefully in front!
+      uaLX = -0.62;
+      uaRX = -0.62;
+      laLX = -0.88;
+      laRX = -0.88;
     }
-  } else if (mode === 'sit_eat') {
-    // Seated cleanly on 0.45m chair!
-    hipsY = rig.hipsRestY - 0.36;
-    thLX = -1.48;
-    thRX = -1.48;
-    knLX = 1.46;
-    knRX = 1.46;
-    const eatWave = Math.sin(phase * 2.4);
-    chestX = 0.08 + Math.max(0, eatWave) * 0.05;
-    headX = 0.14 + Math.max(0, eatWave) * 0.08;
-    headY = Math.sin(phase * 0.85) * 0.14;
-    shLX = -0.45;
-    elLX = -0.78;
-    shRX = -0.62 - Math.max(0, eatWave) * 0.34;
-    elRX = -0.95 - Math.max(0, eatWave) * 0.38;
+  } else if (mode === 'sit_eat' || mode === 'sit_shock' || mode === 'sit_yum') {
+    // Cozy seated posture matching 0.45m wooden chairs
+    hipsDrop = 0.20;
+    thLX = -1.42;
+    thRX = -1.42;
+    shLX = 1.40;
+    shRX = 1.40;
+
+    if (mode === 'sit_shock') {
+      // Startled comedic jolt backward with hands raised near cheeks!
+      const tremble = Math.sin(phase * 26.0) * 0.07;
+      spineX = -0.15;
+      headX = -0.10;
+      headY = tremble;
+      headZ = Math.sin(phase * 16.0) * 0.08;
+      uaLX = -1.28;
+      uaRX = -1.28;
+      uaLZ = 0.14;
+      uaRZ = -0.14;
+      laLX = -1.18;
+      laRX = -1.18;
+    } else if (mode === 'sit_yum') {
+      // Delighted bouncy happy "真香" celebration!
+      const bounce = Math.abs(Math.sin(phase * 6.5));
+      hipsDrop = 0.20 - bounce * 0.035;
+      spineX = 0.06;
+      headZ = Math.sin(phase * 6.5) * 0.15;
+      headX = -0.06;
+      uaLX = -0.78 - bounce * 0.22;
+      uaRX = -0.78 - bounce * 0.22;
+      uaLZ = 0.24;
+      uaRZ = -0.24;
+      laLX = -0.85;
+      laRX = -0.85;
+    } else {
+      const eatWave = Math.sin(phase * 2.5);
+      spineX = 0.10 + Math.max(0, eatWave) * 0.06;
+      headX = 0.16 + Math.max(0, eatWave) * 0.10;
+      headY = Math.sin(phase * 0.9) * 0.16;
+      uaLX = -0.45;
+      laLX = -0.65;
+      uaRX = -0.65 - Math.max(0, eatWave) * 0.35;
+      laRX = -0.78 - Math.max(0, eatWave) * 0.35;
+    }
   } else if (mode === 'cook') {
-    // Active Chinese wok stir-fry motion!
-    const stir = Math.sin(phase * 5.8);
-    const toss = Math.sin(phase * 2.9);
-    hipsY = rig.hipsRestY - 0.02 + Math.abs(toss) * 0.015;
-    chestX = 0.12;
-    chestY = stir * 0.12;
-    headX = 0.18;
-    shLX = -0.75 + toss * 0.18;
-    elLX = -0.72 + toss * 0.20;
-    shRX = -0.82 - stir * 0.28;
-    elRX = -0.78 + stir * 0.35;
+    // Jolly Chef Zhang lively wok tossing!
+    const stir = Math.sin(phase * 6.2);
+    const toss = Math.sin(phase * 3.1);
+    hipsDrop = 0.02 - Math.abs(toss) * 0.025;
+    spineX = 0.14;
+    spineY = stir * 0.14;
+    headX = 0.16;
+    headZ = stir * 0.06;
+    uaLX = -0.78 + toss * 0.20;
+    laLX = -0.68 + toss * 0.22;
+    uaRX = -0.84 - stir * 0.28;
+    laRX = -0.72 + stir * 0.34;
   } else if (mode === 'wait') {
-    const breath = Math.sin(phase * 2.0);
-    hipsY = rig.hipsRestY + breath * 0.008;
-    headY = Math.sin(phase * 0.9) * 0.22;
-    shLX = -0.06;
-    shRX = -0.06;
-    elLX = -0.15;
-    elRX = -0.15;
+    const breath = Math.sin(phase * 2.2);
+    hipsDrop = -breath * 0.010;
+    headY = Math.sin(phase * 1.1) * 0.24;
+    uaLX = -0.06;
+    uaRX = -0.06;
+    laLX = -0.18;
+    laRX = -0.18;
   } else {
     const breath = Math.sin(phase * 2.1);
-    hipsY = rig.hipsRestY + breath * 0.007;
-    headY = Math.sin(phase * 0.7) * 0.12;
-    elLX = -0.12;
-    elRX = -0.12;
+    hipsDrop = -breath * 0.008;
+    headY = Math.sin(phase * 0.8) * 0.14;
+    laLX = -0.14;
+    laRX = -0.14;
   }
 
-  if (rig.hips) {
-    rig.hips.position.y = THREE.MathUtils.lerp(rig.hips.position.y, hipsY, lerp);
+  rig.curHipsDrop = THREE.MathUtils.lerp(rig.curHipsDrop, hipsDrop, lerp);
+  if (B.hips) {
+    B.hips.bone.position.y = B.hips.restPos.y - rig.curHipsDrop;
   }
-  lerpRot(rig.chest, chestX, chestY, 0);
-  lerpRot(rig.head, headX, headY, 0);
-  lerpRot(rig.shL, shLX, 0, 0.06);
-  lerpRot(rig.shR, shRX, 0, -0.06);
-  lerpRot(rig.elL, elLX, 0, 0);
-  lerpRot(rig.elR, elRX, 0, 0);
-  lerpRot(rig.thL, thLX, 0, 0);
-  lerpRot(rig.thR, thRX, 0, 0);
-  lerpRot(rig.knL, knLX, 0, 0);
-  lerpRot(rig.knR, knRX, 0, 0);
+
+  setBoneDelta(B.spine, spineX, spineY, spineZ, lerp, true);
+  setBoneDelta(B.head, headX, headY, headZ, lerp, true);
+  setBoneDelta(B.upper_arm_L, uaLX, 0, uaLZ, lerp, true);
+  setBoneDelta(B.lower_arm_L, laLX, 0, 0, lerp, false);
+  setBoneDelta(B.upper_arm_R, uaRX, 0, uaRZ, lerp, true);
+  setBoneDelta(B.lower_arm_R, laRX, 0, 0, lerp, false);
+  setBoneDelta(B.thigh_L, thLX, 0, 0, lerp, true);
+  setBoneDelta(B.shin_L, shLX, 0, 0, lerp, false);
+  setBoneDelta(B.thigh_R, thRX, 0, 0, lerp, true);
+  setBoneDelta(B.shin_R, shRX, 0, 0, lerp, false);
 }
 
 function moveAlongPath(
@@ -204,7 +247,7 @@ const V = (x: number, z: number) => new THREE.Vector3(x, 0, z);
 interface CustomerAgent {
   id: string;
   charId: CharacterId;
-  rig: JointRig;
+  rig: SkinnedRig;
   tableIndex: number;
   seatIndex: number;
   dishId: DishId;
@@ -215,14 +258,21 @@ interface CustomerAgent {
   waypoints: THREE.Vector3[];
   wpIdx: { value: number };
   rotY: { value: number };
+  expr: ExpressionId;
+  reactMode: 'none' | 'shock' | 'yum' | 'spicy';
+  reactTimer: number;
+  reactQuote: string;
+  reactNextMode: 'yum' | 'spicy';
+  reactNextQuote: string;
 }
 
 export class RestaurantSimulation {
   public group = new THREE.Group();
   private diorama: DioramaController;
   private dishComposer: DishComposer;
+  private exprBank: ExpressionBank;
 
-  private chefRig: JointRig;
+  private chefRig: SkinnedRig;
   private chefState: 'wok' | 'to_steamer' | 'steamer' | 'to_pass' | 'plate' | 'to_wok' = 'wok';
   private chefTimer = 7.0;
   private chefPhase = 0;
@@ -230,8 +280,9 @@ export class RestaurantSimulation {
   private chefWpIdx = { value: 0 };
   private chefPath: THREE.Vector3[] = [];
   private currentCookDishIndex = 0;
+  private chefMischiefTimer = 0;
 
-  private waiterRig: JointRig;
+  private waiterRig: SkinnedRig;
   private waiterTray: THREE.Group;
   private waiterDishSlot: THREE.Group;
   private waiterState: 'at_pass' | 'to_table' | 'serving' | 'to_pass' = 'at_pass';
@@ -242,7 +293,7 @@ export class RestaurantSimulation {
   private waiterPath: THREE.Vector3[] = [];
   private waiterTargetTable = 0;
 
-  private courierRig: JointRig;
+  private courierRig: SkinnedRig;
   private courierBag: THREE.Group;
   private courierState: 'outside' | 'entering' | 'waiting' | 'leaving' = 'entering';
   private courierTimer = 0;
@@ -257,9 +308,9 @@ export class RestaurantSimulation {
 
   private cookCycleDishes: Array<{ id: DishId; label: string }> = [
     { id: 'kung_pao', label: '宫保鸡丁 翻炒中' },
-    { id: 'cheese_fried_dumplings', label: '芝士炸饺子 出锅中' },
-    { id: 'pineapple_mapo_tofu', label: '菠萝麻婆豆腐 调味中' },
-    { id: 'egg_fried_rice', label: '大火蛋炒饭 颠勺中' },
+    { id: 'cheese_fried_dumplings', label: '芝士炸饺子 淋芝士中' },
+    { id: 'pineapple_mapo_tofu', label: '菠萝麻婆豆腐 整活中' },
+    { id: 'choco_xiaolongbao', label: '巧克力小笼包 出笼中' },
   ];
 
   constructor(
@@ -270,20 +321,23 @@ export class RestaurantSimulation {
     this.group.name = 'LivingSimulation';
     this.diorama = diorama;
     this.dishComposer = dishComposer;
+    this.exprBank = createExpressionBank();
 
-    // 1. Chef in Semi-Open Kitchen
-    const chefModel = assets.chars.chef.clone(true);
+    // 1. Plump Mischievous Master Chef Zhang
+    const chefModel = SkeletonUtils.clone(assets.chars.chef);
     chefModel.position.set(-1.35, 0, -2.68);
-    chefModel.rotation.y = Math.PI; // facing -Z (toward wok!)
+    chefModel.rotation.y = Math.PI;
     this.group.add(chefModel);
-    this.chefRig = extractRig(chefModel);
+    this.chefRig = extractSkinnedRig(chefModel);
+    this.exprBank.applyToCharacter(chefModel, 'mischief');
 
-    // 2. Waiter + Walnut Serving Tray
-    const waiterModel = assets.chars.waiter.clone(true);
+    // 2. Lanky Earnest Waiter + Walnut Serving Tray
+    const waiterModel = SkeletonUtils.clone(assets.chars.waiter);
     waiterModel.position.set(1.55, 0, -0.82);
     waiterModel.rotation.y = -Math.PI * 0.5;
     this.group.add(waiterModel);
-    this.waiterRig = extractRig(waiterModel);
+    this.waiterRig = extractSkinnedRig(waiterModel);
+    this.exprBank.applyToCharacter(waiterModel, 'happy');
 
     this.waiterTray = new THREE.Group();
     const trayMesh = new THREE.Mesh(
@@ -295,15 +349,17 @@ export class RestaurantSimulation {
     this.waiterDishSlot = new THREE.Group();
     this.waiterDishSlot.position.y = 0.012;
     this.waiterTray.add(this.waiterDishSlot);
-    this.waiterTray.position.set(0, 1.04, 0.34);
+    this.waiterTray.position.set(0, 0.92, 0.36);
     this.waiterTray.visible = false;
     waiterModel.add(this.waiterTray);
 
-    // 3. Delivery Courier + Thermal Takeout Bag Prop
-    const courierModel = assets.chars.courier.clone(true);
+    // 3. Energetic NYC Delivery Courier
+    const courierModel = SkeletonUtils.clone(assets.chars.courier);
     courierModel.position.set(-6.15, -0.04, -0.8);
     this.group.add(courierModel);
-    this.courierRig = extractRig(courierModel);
+    this.courierRig = extractSkinnedRig(courierModel);
+    this.exprBank.applyToCharacter(courierModel, 'happy');
+
     this.courierBag = new THREE.Group();
     const bagMesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.18, 0.24, 0.13),
@@ -311,7 +367,7 @@ export class RestaurantSimulation {
     );
     bagMesh.castShadow = true;
     this.courierBag.add(bagMesh);
-    this.courierBag.position.set(-0.22, 0.72, 0.10);
+    this.courierBag.position.set(-0.26, 0.64, 0.12);
     this.courierBag.visible = false;
     courierModel.add(this.courierBag);
     this.courierPath = [
@@ -322,7 +378,7 @@ export class RestaurantSimulation {
       V(2.42, 2.38),
     ];
 
-    // 4. Four Distinct Neighborhood Customers (3 already cozily seated + 1 arriving!)
+    // 4. Four Distinct Stop-Motion Neighborhood Customers
     const custSpecs: Array<{
       id: string;
       charId: CharacterId;
@@ -330,6 +386,7 @@ export class RestaurantSimulation {
       seatIndex: number;
       dishId: DishId;
       dishLabel: string;
+      initExpr: ExpressionId;
       startSeated: boolean;
       eatTime: number;
     }> = [
@@ -340,8 +397,9 @@ export class RestaurantSimulation {
         seatIndex: 0,
         dishId: 'cheese_fried_dumplings',
         dishLabel: '芝士炸饺子 真香！',
+        initExpr: 'yum',
         startSeated: true,
-        eatTime: 18,
+        eatTime: 22,
       },
       {
         id: 'cust_b',
@@ -349,9 +407,10 @@ export class RestaurantSimulation {
         tableIndex: 2,
         seatIndex: 0,
         dishId: 'kung_pao',
-        dishLabel: '宫保鸡丁 经典味道',
+        dishLabel: '宫保鸡丁 续命午饭',
+        initExpr: 'happy',
         startSeated: true,
-        eatTime: 25,
+        eatTime: 28,
       },
       {
         id: 'cust_c',
@@ -359,9 +418,10 @@ export class RestaurantSimulation {
         tableIndex: 3,
         seatIndex: 1,
         dishId: 'pineapple_mapo_tofu',
-        dishLabel: '菠萝麻婆豆腐 有意思！',
+        dishLabel: '菠萝麻婆豆腐？！居然有点香…',
+        initExpr: 'shock',
         startSeated: true,
-        eatTime: 32,
+        eatTime: 34,
       },
       {
         id: 'cust_d',
@@ -369,16 +429,18 @@ export class RestaurantSimulation {
         tableIndex: 4,
         seatIndex: 0,
         dishId: 'egg_fried_rice',
-        dishLabel: '点一份蛋炒饭',
+        dishLabel: '老板，整点新鲜玩意！',
+        initExpr: 'happy',
         startSeated: false,
-        eatTime: 22,
+        eatTime: 26,
       },
     ];
 
     custSpecs.forEach((sp, i) => {
-      const m = assets.chars[sp.charId].clone(true);
+      const m = SkeletonUtils.clone(assets.chars[sp.charId]);
       this.group.add(m);
-      const rig = extractRig(m);
+      const rig = extractSkinnedRig(m);
+      this.exprBank.applyToCharacter(m, sp.initExpr);
       const slot = this.diorama.tableSlots[sp.tableIndex];
       const seat = slot.seats[sp.seatIndex];
 
@@ -396,12 +458,18 @@ export class RestaurantSimulation {
         waypoints: [],
         wpIdx: { value: 0 },
         rotY: { value: seat.chairRotY },
+        expr: sp.initExpr,
+        reactMode: 'none',
+        reactTimer: 0,
+        reactQuote: '',
+        reactNextMode: 'yum',
+        reactNextQuote: '',
       };
 
       if (sp.startSeated) {
         m.position.set(seat.pos.x, 0, seat.pos.z);
         m.rotation.y = seat.chairRotY;
-        applyPose(rig, 'sit_eat', agent.phase, 1.0);
+        applySkinnedPose(rig, 'sit_eat', agent.phase, 1.0);
       } else {
         m.position.set(-6.20, -0.04, 1.2);
         agent.waypoints = this.buildEnterPath(sp.tableIndex, sp.seatIndex);
@@ -410,12 +478,76 @@ export class RestaurantSimulation {
     });
   }
 
+  /**
+   * Triggers a hilarious 3-beat stop-motion tasting reaction on seated dining customers!
+   */
+  public triggerTastingReaction(
+    dishId: DishId,
+    overrides?: { container?: ContainerType; topping?: ToppingType }
+  ) {
+    const spec = DISH_CATALOG.find((d) => d.id === dishId) ?? DISH_CATALOG[0];
+    const topping = overrides?.topping ?? spec.defaultTopping;
+
+    // Serve the exact modular 3D dish onto the two central tables!
+    this.diorama.placeDishOnTable(2, dishId, overrides);
+    this.diorama.placeDishOnTable(3, dishId, overrides);
+
+    const isSpicyOutcome = topping === 'chili' || dishId === 'mapo_tofu';
+    const isShockFirst = spec.shockLevel >= 3 || topping === 'pineapple' || topping === 'cheese';
+
+    // Chef flashes proud mischievous grin in kitchen!
+    this.chefMischiefTimer = 8.0;
+    this.exprBank.applyToCharacter(this.chefRig.root, 'mischief');
+
+    for (const c of this.customers) {
+      if (c.state === 'seated' && (c.tableIndex === 2 || c.tableIndex === 3 || c.tableIndex === 0)) {
+        c.dishId = dishId;
+        c.timer = Math.max(c.timer, 14);
+        const altShock =
+          c.charId === 'customer_a'
+            ? '等等！快拿手机拍下来！这菜太离谱了！'
+            : c.charId === 'customer_c'
+            ? '老板你是懂整活的……我先替大家尝一口！'
+            : spec.shockQuote;
+        const altYum =
+          c.charId === 'customer_a'
+            ? '天呐真香！这条探店视频必爆 100 万播放！'
+            : c.charId === 'customer_c'
+            ? '嘶哈——离谱但好吃，明天带室友来！'
+            : spec.yumQuote;
+        if (isShockFirst) {
+          c.reactMode = 'shock';
+          c.reactTimer = 2.6;
+          c.reactQuote = altShock;
+          c.reactNextMode = isSpicyOutcome ? 'spicy' : 'yum';
+          c.reactNextQuote = isSpicyOutcome ? '嘶哈——辣到冒烟！冰茶救命！' : altYum;
+          this.setCustomerExpr(c, 'shock');
+        } else if (isSpicyOutcome) {
+          c.reactMode = 'spicy';
+          c.reactTimer = 6.0;
+          c.reactQuote = '嘶哈——太麻太辣了！但我还想吃！';
+          this.setCustomerExpr(c, 'spicy');
+        } else {
+          c.reactMode = 'yum';
+          c.reactTimer = 6.0;
+          c.reactQuote = altYum;
+          this.setCustomerExpr(c, 'yum');
+        }
+      }
+    }
+  }
+
+  private setCustomerExpr(c: CustomerAgent, expr: ExpressionId) {
+    if (c.expr !== expr) {
+      c.expr = expr;
+      this.exprBank.applyToCharacter(c.rig.root, expr);
+    }
+  }
+
   private buildEnterPath(tableIndex: number, seatIndex: number): THREE.Vector3[] {
     const seat = this.diorama.tableSlots[tableIndex].seats[seatIndex];
     const pts: THREE.Vector3[] = [V(-6.15, 2.65), V(-4.55, 2.65), V(-2.65, 2.95)];
-    if (tableIndex <= 1) {
-      pts.push(V(-2.65, seat.pos.z), V(seat.pos.x, seat.pos.z));
-    } else if (tableIndex === 2 || tableIndex === 3) {
+    if (tableIndex <= 3) {
       pts.push(V(-2.65, seat.pos.z), V(seat.pos.x, seat.pos.z));
     } else {
       pts.push(V(2.15, 2.95), V(2.15, seat.pos.z), V(seat.pos.x, seat.pos.z));
@@ -424,13 +556,10 @@ export class RestaurantSimulation {
   }
 
   private buildPayAndLeavePath(tableIndex: number): THREE.Vector3[] {
-    const pts: THREE.Vector3[] = [];
     if (tableIndex <= 3) {
-      pts.push(V(-2.65, 1.12), V(-2.65, 2.95), V(2.15, 2.95), V(2.38, 0.55));
-    } else {
-      pts.push(V(2.15, 0.55), V(2.38, 0.55));
+      return [V(-2.65, 1.12), V(-2.65, 2.95), V(2.15, 2.95), V(2.38, 0.55)];
     }
-    return pts;
+    return [V(2.15, 0.55), V(2.38, 0.55)];
   }
 
   private buildExitPath(): THREE.Vector3[] {
@@ -453,38 +582,47 @@ export class RestaurantSimulation {
     const list: SpatialBubbleData[] = [];
     const curCook = this.cookCycleDishes[this.currentCookDishIndex % this.cookCycleDishes.length];
 
-    // Kitchen stove live cooking indicator
     list.push({
       id: 'kitchen_wok',
-      worldPos: new THREE.Vector3(-1.35, 2.02, -3.15),
-      text: curCook.label,
-      icon: '🔥',
-      spinning: this.chefState === 'wok',
+      worldPos: new THREE.Vector3(-1.35, 1.98, -3.10),
+      text: this.chefMischiefTimer > 0 ? '嘿嘿，看老外怎么接招~' : curCook.label,
+      icon: this.chefMischiefTimer > 0 ? '😏' : '🔥',
+      spinning: this.chefState === 'wok' && this.chefMischiefTimer <= 0,
       visible: true,
     });
 
-    // Seated customer reactions (show at most 2 subtle bubbles to keep scene uncluttered)
     let shown = 0;
     for (const c of this.customers) {
       if (c.state === 'seated' && shown < 2) {
         shown += 1;
+        const text = c.reactMode !== 'none' ? c.reactQuote : c.dishLabel;
+        const icon =
+          c.reactMode === 'shock'
+            ? '😱'
+            : c.reactMode === 'spicy'
+            ? '🥵'
+            : c.reactMode === 'yum'
+            ? '🤩'
+            : c.dishId.includes('cheese') || c.dishId.includes('pineapple')
+            ? '✨'
+            : '🥢';
         list.push({
           id: c.id,
           worldPos: new THREE.Vector3(c.rig.root.position.x, 1.62, c.rig.root.position.z),
-          text: c.dishLabel,
-          icon: c.dishId.includes('cheese') || c.dishId.includes('pineapple') ? '✨' : '🥢',
+          text,
+          icon,
+          mood: c.reactMode === 'none' ? 'normal' : c.reactMode,
           visible: true,
         });
       }
     }
 
-    // Courier pickup badge when inside
     if (this.courierState === 'waiting') {
       list.push({
         id: 'courier',
         worldPos: new THREE.Vector3(
           this.courierRig.root.position.x,
-          2.05,
+          1.95,
           this.courierRig.root.position.z
         ),
         text: '外卖取餐中',
@@ -508,6 +646,7 @@ export class RestaurantSimulation {
 
   private updateChef(dt: number) {
     this.chefPhase += dt;
+    if (this.chefMischiefTimer > 0) this.chefMischiefTimer = Math.max(0, this.chefMischiefTimer - dt);
     const pos = this.chefRig.root.position;
     const wok = this.diorama.getActiveWok();
 
@@ -515,9 +654,8 @@ export class RestaurantSimulation {
       this.chefTimer -= dt;
       this.chefRot.value = THREE.MathUtils.lerp(this.chefRot.value, Math.PI, Math.min(1, dt * 8));
       this.chefRig.root.rotation.y = this.chefRot.value;
-      applyPose(this.chefRig, 'cook', this.chefPhase, dt);
-      // Subtle realistic wok tilt while stir-frying
-      wok.rotation.x = Math.sin(this.chefPhase * 5.8) * 0.08;
+      applySkinnedPose(this.chefRig, 'cook', this.chefPhase, dt);
+      wok.rotation.x = Math.sin(this.chefPhase * 6.2) * 0.08;
       if (this.chefTimer <= 0) {
         wok.rotation.x = 0;
         this.chefState = 'to_steamer';
@@ -525,7 +663,7 @@ export class RestaurantSimulation {
         this.chefWpIdx.value = 0;
       }
     } else if (this.chefState === 'to_steamer') {
-      applyPose(this.chefRig, 'walk', this.chefPhase, dt);
+      applySkinnedPose(this.chefRig, 'walk', this.chefPhase, dt);
       if (moveAlongPath(pos, this.chefRot, this.chefPath, this.chefWpIdx, 1.25, dt)) {
         this.chefState = 'steamer';
         this.chefTimer = 2.6;
@@ -535,18 +673,17 @@ export class RestaurantSimulation {
       this.chefTimer -= dt;
       this.chefRot.value = THREE.MathUtils.lerp(this.chefRot.value, Math.PI, Math.min(1, dt * 8));
       this.chefRig.root.rotation.y = this.chefRot.value;
-      applyPose(this.chefRig, 'idle', this.chefPhase, dt);
+      applySkinnedPose(this.chefRig, 'idle', this.chefPhase, dt);
       if (this.chefTimer <= 0) {
         this.chefState = 'to_pass';
         this.chefPath = [V(-0.75, -2.05)];
         this.chefWpIdx.value = 0;
       }
     } else if (this.chefState === 'to_pass') {
-      applyPose(this.chefRig, 'walk', this.chefPhase, dt);
+      applySkinnedPose(this.chefRig, 'walk', this.chefPhase, dt);
       if (moveAlongPath(pos, this.chefRot, this.chefPath, this.chefWpIdx, 1.25, dt)) {
         this.chefState = 'plate';
         this.chefTimer = 2.2;
-        // Refresh dish at pass-through window!
         this.currentCookDishIndex = (this.currentCookDishIndex + 1) % this.cookCycleDishes.length;
         const dishId = this.cookCycleDishes[this.currentCookDishIndex].id;
         while (this.diorama.passDishMount.children.length > 0) {
@@ -559,14 +696,14 @@ export class RestaurantSimulation {
       this.chefTimer -= dt;
       this.chefRot.value = THREE.MathUtils.lerp(this.chefRot.value, 0, Math.min(1, dt * 8));
       this.chefRig.root.rotation.y = this.chefRot.value;
-      applyPose(this.chefRig, 'idle', this.chefPhase, dt);
+      applySkinnedPose(this.chefRig, 'idle', this.chefPhase, dt);
       if (this.chefTimer <= 0) {
         this.chefState = 'to_wok';
         this.chefPath = [V(-1.35, -2.68)];
         this.chefWpIdx.value = 0;
       }
     } else {
-      applyPose(this.chefRig, 'walk', this.chefPhase, dt);
+      applySkinnedPose(this.chefRig, 'walk', this.chefPhase, dt);
       if (moveAlongPath(pos, this.chefRot, this.chefPath, this.chefWpIdx, 1.25, dt)) {
         this.chefState = 'wok';
         this.chefTimer = 7.5;
@@ -581,7 +718,7 @@ export class RestaurantSimulation {
 
     if (this.waiterState === 'at_pass') {
       this.waiterTimer -= dt;
-      applyPose(this.waiterRig, 'wait', this.waiterPhase, dt);
+      applySkinnedPose(this.waiterRig, 'wait', this.waiterPhase, dt);
       this.waiterRig.root.rotation.y = THREE.MathUtils.lerp(
         this.waiterRig.root.rotation.y,
         -Math.PI * 0.5,
@@ -592,8 +729,8 @@ export class RestaurantSimulation {
           'kung_pao',
           'cheese_fried_dumplings',
           'pineapple_mapo_tofu',
-          'egg_fried_rice',
-          'boiled_dumplings',
+          'choco_xiaolongbao',
+          'icecream_mantou',
         ];
         const nextDish = dishIds[this.waiterTargetTable % dishIds.length];
         while (this.waiterDishSlot.children.length > 0) {
@@ -606,7 +743,7 @@ export class RestaurantSimulation {
         this.waiterState = 'to_table';
       }
     } else if (this.waiterState === 'to_table') {
-      applyPose(this.waiterRig, 'carry_walk', this.waiterPhase, dt);
+      applySkinnedPose(this.waiterRig, 'carry_walk', this.waiterPhase, dt);
       if (moveAlongPath(pos, this.waiterRot, this.waiterPath, this.waiterWpIdx, 1.45, dt)) {
         this.waiterState = 'serving';
         this.waiterTimer = 1.6;
@@ -614,10 +751,8 @@ export class RestaurantSimulation {
       this.waiterRig.root.rotation.y = this.waiterRot.value;
     } else if (this.waiterState === 'serving') {
       this.waiterTimer -= dt;
-      applyPose(this.waiterRig, 'idle', this.waiterPhase, dt);
-      if (this.waiterTimer <= 0.6) {
-        this.waiterTray.visible = false;
-      }
+      applySkinnedPose(this.waiterRig, 'idle', this.waiterPhase, dt);
+      if (this.waiterTimer <= 0.6) this.waiterTray.visible = false;
       if (this.waiterTimer <= 0) {
         const rev = [...this.waiterPath].reverse();
         rev.push(V(1.55, -0.82));
@@ -627,7 +762,7 @@ export class RestaurantSimulation {
         this.waiterTargetTable = (this.waiterTargetTable + 1) % 5;
       }
     } else {
-      applyPose(this.waiterRig, 'walk', this.waiterPhase, dt);
+      applySkinnedPose(this.waiterRig, 'walk', this.waiterPhase, dt);
       if (moveAlongPath(pos, this.waiterRot, this.waiterPath, this.waiterWpIdx, 1.45, dt)) {
         this.waiterState = 'at_pass';
         this.waiterTimer = 3.2;
@@ -639,11 +774,10 @@ export class RestaurantSimulation {
   private updateCourier(dt: number) {
     this.courierPhase += dt;
     const pos = this.courierRig.root.position;
-    // Match floor height smoothly (sidewalk is -0.04, interior is 0)
     pos.y = pos.x < -5.2 ? -0.04 : 0;
 
     if (this.courierState === 'entering') {
-      applyPose(this.courierRig, 'walk', this.courierPhase, dt);
+      applySkinnedPose(this.courierRig, 'walk', this.courierPhase, dt);
       if (moveAlongPath(pos, this.courierRot, this.courierPath, this.courierWpIdx, 1.55, dt)) {
         this.courierState = 'waiting';
         this.courierTimer = 3.6;
@@ -653,17 +787,15 @@ export class RestaurantSimulation {
       this.courierTimer -= dt;
       this.courierRot.value = THREE.MathUtils.lerp(this.courierRot.value, Math.PI / 2, Math.min(1, dt * 8));
       this.courierRig.root.rotation.y = this.courierRot.value;
-      applyPose(this.courierRig, 'wait', this.courierPhase, dt);
-      if (this.courierTimer <= 1.2) {
-        this.courierBag.visible = true;
-      }
+      applySkinnedPose(this.courierRig, 'wait', this.courierPhase, dt);
+      if (this.courierTimer <= 1.2) this.courierBag.visible = true;
       if (this.courierTimer <= 0) {
         this.courierPath = [V(2.35, 3.02), V(-2.65, 3.02), V(-4.45, 2.65), V(-6.15, 2.65), V(-6.15, -3.5)];
         this.courierWpIdx.value = 0;
         this.courierState = 'leaving';
       }
     } else if (this.courierState === 'leaving') {
-      applyPose(this.courierRig, 'walk', this.courierPhase, dt);
+      applySkinnedPose(this.courierRig, 'walk', this.courierPhase, dt);
       if (moveAlongPath(pos, this.courierRot, this.courierPath, this.courierWpIdx, 1.55, dt)) {
         this.courierState = 'outside';
         this.courierTimer = 8.0;
@@ -672,7 +804,7 @@ export class RestaurantSimulation {
       this.courierRig.root.rotation.y = this.courierRot.value;
     } else {
       this.courierTimer -= dt;
-      applyPose(this.courierRig, 'idle', this.courierPhase, dt);
+      applySkinnedPose(this.courierRig, 'idle', this.courierPhase, dt);
       if (this.courierTimer <= 0) {
         pos.set(-6.15, -0.04, -3.4);
         this.courierPath = [V(-6.15, 2.65), V(-4.45, 2.65), V(-2.65, 3.02), V(2.35, 3.02), V(2.42, 2.38)];
@@ -689,28 +821,59 @@ export class RestaurantSimulation {
       pos.y = pos.x < -5.2 ? -0.04 : 0;
 
       if (c.state === 'entering') {
-        applyPose(c.rig, 'walk', c.phase, dt);
+        this.setCustomerExpr(c, 'happy');
+        applySkinnedPose(c.rig, 'walk', c.phase, dt);
         if (moveAlongPath(pos, c.rotY, c.waypoints, c.wpIdx, 1.32, dt)) {
           const seat = this.diorama.tableSlots[c.tableIndex].seats[c.seatIndex];
           pos.set(seat.pos.x, 0, seat.pos.z);
           c.rotY.value = seat.chairRotY;
           c.state = 'seated';
-          c.timer = 18 + (c.tableIndex % 3) * 6;
+          c.timer = 20 + (c.tableIndex % 3) * 6;
         }
         c.rig.root.rotation.y = c.rotY.value;
       } else if (c.state === 'seated') {
         c.timer -= dt;
         const seat = this.diorama.tableSlots[c.tableIndex].seats[c.seatIndex];
         c.rig.root.rotation.y = THREE.MathUtils.lerp(c.rig.root.rotation.y, seat.chairRotY, Math.min(1, dt * 8));
-        applyPose(c.rig, 'sit_eat', c.phase, dt);
+
+        // Handle 3-beat stop-motion comedy reaction!
+        let pose: PoseMode = 'sit_eat';
+        if (c.reactMode !== 'none') {
+          c.reactTimer -= dt;
+          if (c.reactMode === 'shock') {
+            pose = 'sit_shock';
+            if (c.reactTimer <= 0) {
+              c.reactMode = c.reactNextMode;
+              c.reactQuote = c.reactNextQuote;
+              c.reactTimer = 5.5;
+              this.setCustomerExpr(c, c.reactMode);
+            }
+          } else if (c.reactMode === 'yum') {
+            pose = 'sit_yum';
+            if (c.reactTimer <= 0) {
+              c.reactMode = 'none';
+              this.setCustomerExpr(c, 'happy');
+            }
+          } else if (c.reactMode === 'spicy') {
+            pose = 'sit_shock';
+            if (c.reactTimer <= 0) {
+              c.reactMode = 'none';
+              this.setCustomerExpr(c, 'happy');
+            }
+          }
+        }
+        applySkinnedPose(c.rig, pose, c.phase, dt);
+
         if (c.timer <= 0) {
+          c.reactMode = 'none';
+          this.setCustomerExpr(c, 'happy');
           c.waypoints = this.buildPayAndLeavePath(c.tableIndex);
           c.wpIdx.value = 0;
           c.state = 'paying';
         }
       } else if (c.state === 'paying') {
         if (c.wpIdx.value < c.waypoints.length) {
-          applyPose(c.rig, 'walk', c.phase, dt);
+          applySkinnedPose(c.rig, 'walk', c.phase, dt);
           if (moveAlongPath(pos, c.rotY, c.waypoints, c.wpIdx, 1.32, dt)) {
             c.timer = 2.4;
           }
@@ -718,7 +881,7 @@ export class RestaurantSimulation {
         } else {
           c.timer -= dt;
           c.rig.root.rotation.y = THREE.MathUtils.lerp(c.rig.root.rotation.y, Math.PI / 2, Math.min(1, dt * 8));
-          applyPose(c.rig, 'wait', c.phase, dt);
+          applySkinnedPose(c.rig, 'wait', c.phase, dt);
           if (c.timer <= 0) {
             c.waypoints = this.buildExitPath();
             c.wpIdx.value = 0;
@@ -726,7 +889,7 @@ export class RestaurantSimulation {
           }
         }
       } else if (c.state === 'leaving') {
-        applyPose(c.rig, 'walk', c.phase, dt);
+        applySkinnedPose(c.rig, 'walk', c.phase, dt);
         if (moveAlongPath(pos, c.rotY, c.waypoints, c.wpIdx, 1.35, dt)) {
           c.state = 'outside';
           c.timer = 5.0;
@@ -734,7 +897,7 @@ export class RestaurantSimulation {
         c.rig.root.rotation.y = c.rotY.value;
       } else {
         c.timer -= dt;
-        applyPose(c.rig, 'idle', c.phase, dt);
+        applySkinnedPose(c.rig, 'idle', c.phase, dt);
         if (c.timer <= 0) {
           pos.set(-6.20, -0.04, -3.1);
           c.waypoints = this.buildEnterPath(c.tableIndex, c.seatIndex);
@@ -746,7 +909,6 @@ export class RestaurantSimulation {
   }
 
   private updateDoor(dt: number) {
-    // Check if any customer or courier is crossing the glass doorway
     let someoneNear = false;
     const actors = [...this.customers.map((c) => c.rig.root.position), this.courierRig.root.position];
     for (const p of actors) {

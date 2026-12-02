@@ -573,6 +573,18 @@ def build_dish_parts():
         (0.0, 0.0), (0.026, 0.0), (0.028, 0.045), (0.015, 0.092), (0.014, 0.105), (0.0, 0.105)
     ], seg=16)
 
+    # 17. Pleated Xiaolongbao bun + molten dark chocolate lava crown (for Mischievous Fusion!)
+    choco_m = make_mat('choco_lava', 0x3b1e14, 0.16)
+    make_lathe('bao_bun', dough_boil, [
+        (0.0, 0.0), (0.020, 0.0), (0.026, 0.012), (0.023, 0.026), (0.010, 0.035), (0.006, 0.040), (0.0, 0.039)
+    ], seg=18)
+    make_sphere('choco_drop', choco_m, 1.0, (12, 8), loc=(0, 0, 0.006), scale=(0.015, 0.014, 0.007))
+
+    # 18. Golden Crispy Fried Mantou Bun + Creamy Vanilla Ice Cream Scoop (for Ice-Cream Fried Mantou!)
+    vanilla_m = make_mat('vanilla_cream', 0xf9f1dc, 0.52)
+    make_rbox('mantou_bun', dough_fry, (0.068, 0.048, 0.042), loc=(0, 0, 0.021), bevel=0.016)
+    make_sphere('icecream_scoop', vanilla_m, 0.028, (16, 12), loc=(0, 0, 0.026))
+
     bake_all()
     bpy.context.view_layer.update()
     for o in list(bpy.context.scene.objects):
