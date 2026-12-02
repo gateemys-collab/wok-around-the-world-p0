@@ -31,7 +31,7 @@ import { DishTurntableViewer } from './ui/dishViewer';
 import { renderIcon, type IconKey } from './ui/icons';
 import { sfx } from './audio/sfx';
 
-type CamPreset = 'overview' | 'kitchen' | 'dining' | 'storefront';
+type CamPreset = 'overview' | 'kitchen' | 'dining' | 'storefront' | 'market';
 
 interface CamTarget {
   target: THREE.Vector3;
@@ -61,10 +61,16 @@ const CAM_PRESETS: Record<CamPreset, CamTarget> = {
     polar: 0.96,
   },
   storefront: {
-    target: new THREE.Vector3(-5.1, 1.45, 0.0),
-    distance: 10.6,
-    azimuth: -1.16,
-    polar: 1.12,
+    target: new THREE.Vector3(-4.8, 1.35, 1.15),
+    distance: 12.2,
+    azimuth: -0.92,
+    polar: 1.06,
+  },
+  market: {
+    target: new THREE.Vector3(-8.4, 1.05, 0.55),
+    distance: 19.6,
+    azimuth: -0.68,
+    polar: 0.95,
   },
 };
 
@@ -258,7 +264,7 @@ async function bootstrap() {
       const [a, b] = Array.from(pointers.values());
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
       if (lastPinchDist > 0) {
-        dstDist = THREE.MathUtils.clamp(dstDist * (lastPinchDist / dist), 5.6, 22.0);
+        dstDist = THREE.MathUtils.clamp(dstDist * (lastPinchDist / dist), 5.6, 27.5);
       }
       lastPinchDist = dist;
       return;
@@ -275,8 +281,8 @@ async function bootstrap() {
       const forward = new THREE.Vector3(-Math.sin(curAz), 0, -Math.cos(curAz));
       dstTarget.addScaledVector(right, -dx * panScale);
       dstTarget.addScaledVector(forward, dy * panScale);
-      dstTarget.x = THREE.MathUtils.clamp(dstTarget.x, -6.2, 4.5);
-      dstTarget.z = THREE.MathUtils.clamp(dstTarget.z, -4.5, 3.5);
+      dstTarget.x = THREE.MathUtils.clamp(dstTarget.x, -13.8, 4.5);
+      dstTarget.z = THREE.MathUtils.clamp(dstTarget.z, -4.8, 5.6);
     }
   });
 
@@ -301,7 +307,7 @@ async function bootstrap() {
     'wheel',
     (e) => {
       e.preventDefault();
-      dstDist = THREE.MathUtils.clamp(dstDist + e.deltaY * 0.008, 5.6, 22.0);
+      dstDist = THREE.MathUtils.clamp(dstDist + e.deltaY * 0.008, 5.6, 27.5);
     },
     { passive: false }
   );
@@ -393,10 +399,10 @@ async function bootstrap() {
     btn.addEventListener('click', () => jumpToPreset(btn.dataset.cam as CamPreset));
   });
   document.getElementById('btn-zoom-in')!.addEventListener('click', () => {
-    dstDist = THREE.MathUtils.clamp(dstDist - 2.2, 5.6, 22.0);
+    dstDist = THREE.MathUtils.clamp(dstDist - 2.2, 5.6, 27.5);
   });
   document.getElementById('btn-zoom-out')!.addEventListener('click', () => {
-    dstDist = THREE.MathUtils.clamp(dstDist + 2.2, 5.6, 22.0);
+    dstDist = THREE.MathUtils.clamp(dstDist + 2.2, 5.6, 27.5);
   });
   document.getElementById('btn-cam-reset')!.addEventListener('click', () => jumpToPreset('overview'));
 
@@ -452,11 +458,15 @@ async function bootstrap() {
   const dishGrid = document.getElementById('dish-preset-grid')!;
 
   const makeDots = (n: number) => '●'.repeat(n) + '○'.repeat(Math.max(0, 5 - n));
+  let openStallModalRef: (tab: 'chinatown' | 'farm') => void = () => {};
 
   const renderPresetGrid = () => {
     dishGrid.innerHTML = '';
     const seen = new Set<string>();
-    const list = [...simulation.recipeBook, ...DISH_CATALOG].filter((d) => {
+    const unlockedPresets = DISH_CATALOG.filter(
+      (d) => simulation.unlockedBases.has(d.base) && simulation.unlockedTwists.has(d.twist)
+    );
+    const list = [...simulation.recipeBook, ...unlockedPresets].filter((d) => {
       if (seen.has(d.id)) return false;
       seen.add(d.id);
       return true;
@@ -473,6 +483,37 @@ async function bootstrap() {
         syncLabRecipe(d);
       });
       dishGrid.appendChild(btn);
+    });
+  };
+
+  const refreshLabLocks = () => {
+    labBaseEl.querySelectorAll<HTMLButtonElement>('.seg-btn').forEach((btn) => {
+      const val = btn.dataset.val as BaseKind;
+      const spec = FUSION_BASES.find((x) => x.id === val);
+      const unlocked = simulation.unlockedBases.has(val);
+      btn.classList.toggle('locked', !unlocked);
+      btn.title = unlocked
+        ? spec?.label ?? ''
+        : `在对街「唐人街早市」解锁 ($${spec?.unlockCost ?? 0})`;
+      if (spec) {
+        btn.innerHTML = unlocked
+          ? `${renderIcon(spec.icon, 15)} ${spec.label}`
+          : `<span class="lock-dot">锁</span> ${spec.label} $${spec.unlockCost}`;
+      }
+    });
+    labTwistEl.querySelectorAll<HTMLButtonElement>('.seg-btn').forEach((btn) => {
+      const val = btn.dataset.val as TwistKind;
+      const spec = FUSION_TWISTS.find((x) => x.id === val);
+      const unlocked = simulation.unlockedTwists.has(val);
+      btn.classList.toggle('locked', !unlocked);
+      btn.title = unlocked
+        ? spec?.label ?? ''
+        : `在对街「本地农夫市集」解锁 ($${spec?.unlockCost ?? 0})`;
+      if (spec) {
+        btn.innerHTML = unlocked
+          ? `${renderIcon(spec.icon, 15)} ${spec.label}`
+          : `<span class="lock-dot">锁</span> ${spec.label} $${spec.unlockCost}`;
+      }
     });
   };
 
@@ -498,6 +539,8 @@ async function bootstrap() {
     btnAddMenu.textContent = onMenu
       ? '✓ 已挂今晚黑板'
       : `＋ 挂上今晚黑板 ($${simulation.getDishPrice(currentLabRecipe)})`;
+
+    refreshLabLocks();
 
     labBaseEl.querySelectorAll<HTMLButtonElement>('.seg-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.val === labBase);
@@ -534,6 +577,12 @@ async function bootstrap() {
     btn.dataset.val = b.id;
     btn.innerHTML = `${renderIcon(b.icon, 15)} ${b.label}`;
     btn.addEventListener('click', () => {
+      if (!simulation.unlockedBases.has(b.id)) {
+        openDrawer(null);
+        jumpToPreset('market');
+        openStallModalRef('chinatown');
+        return;
+      }
       labBase = b.id;
       syncLabRecipe();
     });
@@ -546,6 +595,12 @@ async function bootstrap() {
     btn.dataset.val = t.id;
     btn.innerHTML = `${renderIcon(t.icon, 15)} ${t.label}`;
     btn.addEventListener('click', () => {
+      if (!simulation.unlockedTwists.has(t.id)) {
+        openDrawer(null);
+        jumpToPreset('market');
+        openStallModalRef('farm');
+        return;
+      }
       labTwist = labTwist === t.id ? 'classic' : t.id;
       syncLabRecipe();
     });
@@ -580,7 +635,7 @@ async function bootstrap() {
   syncLabRecipe();
 
   // =========================================================
-  // TAB 2: REAL ECONOMY UPGRADE SHOP + TEAM TRAINING
+  // TAB 2: REAL ECONOMY UPGRADE SHOP + 3D PHYSICAL EXPANSIONS
   // =========================================================
   const shopCashLabel = document.getElementById('shop-cash-label')!;
   const shopUpgradeList = document.getElementById('shop-upgrade-list')!;
@@ -647,14 +702,50 @@ async function bootstrap() {
     {
       key: 'expandedTables',
       icon: 'shop',
-      title: '扩建第 6 张雅座',
-      effect: '客容 +2 · 餐盘上限 +3',
+      title: '室内扩建第 6 张雅座',
+      effect: '堂食客容 +2 · 餐盘上限 +3',
       cost: 80,
       apply: () => {
         diorama.setExpansion(true);
-        simulation.maxPlates = 9;
+        simulation.maxPlates += 3;
         simulation.cleanPlates += 3;
         diorama.setPassCleanCount(simulation.cleanPlates);
+      },
+    },
+    {
+      key: 'bambooSteamer',
+      icon: 'steam',
+      title: '后厨多层竹笼预蒸台',
+      effect: '点3D蒸笼预蒸3份点心/水饺 · 晚高峰不占铁锅秒出餐',
+      cost: 85,
+      apply: () => {
+        diorama.setSteamerUpgrade(true);
+        diorama.setSteamerCount(simulation.steamerStock);
+      },
+    },
+    {
+      key: 'patioSeating',
+      icon: 'lantern',
+      title: '店外露天木平台雅座',
+      effect: '街角实搭2张户外圆桌+遮阳伞+串灯 · 户外小费+20%',
+      cost: 95,
+      apply: () => {
+        diorama.setPatioUpgrade(true);
+        simulation.maxPlates += 2;
+        simulation.cleanPlates += 2;
+        diorama.setPassCleanCount(simulation.cleanPlates);
+        jumpToPreset('storefront');
+      },
+    },
+    {
+      key: 'streetCart',
+      icon: 'dumpling',
+      title: '街角煎饺外带小摊车',
+      effect: '路边摆起现煎小摊车 · 晚市过路行人现买现走赚持续流水',
+      cost: 125,
+      apply: () => {
+        diorama.setStreetCartUpgrade(true);
+        jumpToPreset('market');
       },
     },
   ];
@@ -662,6 +753,9 @@ async function bootstrap() {
   diorama.setTakeoutUpgrade(false);
   diorama.setDishwasherUpgrade(false);
   diorama.setTeaStationUpgrade(false);
+  diorama.setPatioUpgrade(false);
+  diorama.setStreetCartUpgrade(false);
+  diorama.setSteamerUpgrade(false);
 
   const renderUpgradeShop = () => {
     shopCashLabel.textContent = `$${simulation.cash}`;
@@ -857,6 +951,7 @@ async function bootstrap() {
   const launchEveningShift = () => {
     closePrepModal();
     closeEventModal();
+    closeStallModal();
     openDrawer(null);
     simulation.launchEveningService();
     setTimeMode('night', false);
@@ -875,6 +970,7 @@ async function bootstrap() {
       e.key === 'Enter' &&
       prepModal.classList.contains('hidden') &&
       eventModal.classList.contains('hidden') &&
+      stallModal.classList.contains('hidden') &&
       dayModal.classList.contains('hidden')
     ) {
       const st = simulation.getHudState();
@@ -938,9 +1034,141 @@ async function bootstrap() {
     jumpToPreset('dining');
   });
 
+  // =========================================================
+  // ACROSS-THE-STREET 3D MARKET STALL MODAL (#stall-modal)
+  // =========================================================
+  const stallModal = document.getElementById('stall-modal')!;
+  const stallSeal = document.getElementById('stall-seal')!;
+  const stallTitle = document.getElementById('stall-title')!;
+  const stallSub = document.getElementById('stall-sub')!;
+  const stallCash = document.getElementById('stall-cash')!;
+  const stallUnlockList = document.getElementById('stall-unlock-list')!;
+  const stallStockList = document.getElementById('stall-stock-list')!;
+  let activeStallTab: 'chinatown' | 'farm' = 'chinatown';
+
+  const renderStallModal = () => {
+    const st = simulation.getHudState();
+    stallCash.textContent = `$${st.cash}`;
+    const isChina = activeStallTab === 'chinatown';
+    stallSeal.textContent = isChina ? '唐' : '农';
+    stallTitle.textContent = isChina ? '唐人街早市鲜货摊' : '本地农夫市集木棚';
+    stallSub.textContent = isChina
+      ? 'CHINATOWN MORNING STALL · 解锁新中式底料与干货'
+      : 'LOCAL FARMERS MARKET · 解锁本地农夫鲜果芝士配料';
+
+    stallModal.querySelectorAll<HTMLButtonElement>('.stall-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.stall === activeStallTab);
+    });
+
+    stallUnlockList.innerHTML = '';
+    if (isChina) {
+      for (const b of FUSION_BASES) {
+        const owned = simulation.unlockedBases.has(b.id);
+        const canAfford = sandboxFree || simulation.cash >= b.unlockCost;
+        const card = document.createElement('div');
+        card.className = `stall-unlock-card${owned ? ' owned' : ''}`;
+        card.innerHTML = `
+          <div class="stall-unlock-info">
+            <strong>${renderIcon(b.icon, 16)} ${b.label}</strong>
+            <span>${b.unlockNote}</span>
+          </div>
+          <button type="button" class="upgrade-buy-btn ${owned ? 'owned' : ''}" ${owned || !canAfford ? 'disabled' : ''}>
+            ${owned ? '✓ 已有渠道' : sandboxFree ? '免费解锁' : `解锁 $${b.unlockCost}`}
+          </button>
+        `;
+        const btn = card.querySelector('button')!;
+        btn.addEventListener('click', () => {
+          if (simulation.unlockedBases.has(b.id)) return;
+          if (sandboxFree) {
+            simulation.unlockedBases.add(b.id);
+            sfx.unlockPop();
+          } else if (!simulation.unlockBase(b.id)) {
+            return;
+          }
+          renderStallModal();
+          renderPresetGrid();
+          syncLabRecipe(currentLabRecipe);
+          if (activeDrawerTab === 'customize') renderUpgradeShop();
+        });
+        stallUnlockList.appendChild(card);
+      }
+    } else {
+      for (const t of FUSION_TWISTS.filter((x) => x.id !== 'classic')) {
+        const owned = simulation.unlockedTwists.has(t.id);
+        const canAfford = sandboxFree || simulation.cash >= t.unlockCost;
+        const card = document.createElement('div');
+        card.className = `stall-unlock-card${owned ? ' owned' : ''}`;
+        card.innerHTML = `
+          <div class="stall-unlock-info">
+            <strong>${renderIcon(t.icon, 16)} ${t.label}</strong>
+            <span>${t.unlockNote}</span>
+          </div>
+          <button type="button" class="upgrade-buy-btn ${owned ? 'owned' : ''}" ${owned || !canAfford ? 'disabled' : ''}>
+            ${owned ? '✓ 已有渠道' : sandboxFree ? '免费解锁' : `解锁 $${t.unlockCost}`}
+          </button>
+        `;
+        const btn = card.querySelector('button')!;
+        btn.addEventListener('click', () => {
+          if (simulation.unlockedTwists.has(t.id)) return;
+          if (sandboxFree) {
+            simulation.unlockedTwists.add(t.id);
+            sfx.unlockPop();
+          } else if (!simulation.unlockTwist(t.id)) {
+            return;
+          }
+          renderStallModal();
+          renderPresetGrid();
+          syncLabRecipe(currentLabRecipe);
+          if (activeDrawerTab === 'customize') renderUpgradeShop();
+        });
+        stallUnlockList.appendChild(card);
+      }
+    }
+
+    renderSupplierRows(stallStockList, activeStallTab, () => renderStallModal());
+  };
+
+  const openStallModal = (tab: 'chinatown' | 'farm') => {
+    activeStallTab = tab;
+    closePrepModal();
+    closeEventModal();
+    renderStallModal();
+    stallModal.classList.remove('hidden');
+  };
+  const closeStallModal = () => stallModal.classList.add('hidden');
+  openStallModalRef = openStallModal;
+
+  stallModal.querySelectorAll<HTMLButtonElement>('.stall-tab').forEach((b) => {
+    b.addEventListener('click', () => {
+      activeStallTab = b.dataset.stall as 'chinatown' | 'farm';
+      renderStallModal();
+    });
+  });
+  document.getElementById('btn-stall-close')!.addEventListener('click', closeStallModal);
+  document.getElementById('btn-stall-to-lab')!.addEventListener('click', () => {
+    closeStallModal();
+    openDrawer('dishes');
+    jumpToPreset('dining');
+  });
+  document.getElementById('btn-bar-market')!.addEventListener('click', () => {
+    jumpToPreset('market');
+    openStallModal('chinatown');
+  });
+  document.getElementById('btn-prep-to-stall')!.addEventListener('click', () => {
+    jumpToPreset('market');
+    openStallModal('chinatown');
+  });
+
   simulation.onUiTrigger = (trigger) => {
     if (trigger === 'open_event') openEventModal();
     else if (trigger === 'open_lab') openDrawer('dishes');
+    else if (trigger === 'open_chinatown') {
+      jumpToPreset('market');
+      openStallModal('chinatown');
+    } else if (trigger === 'open_farm') {
+      jumpToPreset('market');
+      openStallModal('farm');
+    }
   };
 
   // =========================================================
@@ -959,7 +1187,11 @@ async function bootstrap() {
   const btnPrepClose = document.getElementById('btn-prep-close')!;
   const btnLaunchDay = document.getElementById('btn-launch-day')!;
 
-  const renderSupplierRows = (container: HTMLElement, supplier: 'chinatown' | 'farm') => {
+  const renderSupplierRows = (
+    container: HTMLElement,
+    supplier: 'chinatown' | 'farm',
+    onChanged?: () => void
+  ) => {
     const st = simulation.getHudState();
     container.innerHTML = '';
     for (const s of STOCK_CATALOG.filter((x) => x.supplier === supplier)) {
@@ -984,6 +1216,7 @@ async function bootstrap() {
           const d = Number(b.dataset.d);
           if (simulation.adjustPreShiftStock(s.key, d)) {
             renderPrepModal();
+            if (onChanged) onChanged();
             if (activeDrawerTab === 'customize') renderUpgradeShop();
           }
         });
@@ -1545,6 +1778,35 @@ async function bootstrap() {
       renderFrame(0.016);
       return g;
     },
+    openStallModal: (tab: 'chinatown' | 'farm') => {
+      openStallModal(tab);
+      renderFrame(0.016);
+    },
+    closeStallModal: () => {
+      closeStallModal();
+      renderFrame(0.016);
+    },
+    unlockBase: (b: BaseKind) => {
+      const ok = simulation.unlockBase(b);
+      renderStallModal();
+      renderPresetGrid();
+      syncLabRecipe(currentLabRecipe);
+      renderFrame(0.016);
+      return ok;
+    },
+    unlockTwist: (t: TwistKind) => {
+      const ok = simulation.unlockTwist(t);
+      renderStallModal();
+      renderPresetGrid();
+      syncLabRecipe(currentLabRecipe);
+      renderFrame(0.016);
+      return ok;
+    },
+    addCash: (amt: number) => {
+      simulation.cash += amt;
+      renderFrame(0.016);
+      return simulation.cash;
+    },
     applyUpgradeShowcase: () => {
       simulation.upgrades.bistroChairs = true;
       simulation.upgrades.expandedTables = true;
@@ -1553,16 +1815,25 @@ async function bootstrap() {
       simulation.upgrades.dishwasher = true;
       simulation.upgrades.teaDispenser = true;
       simulation.upgrades.autoRestock = true;
+      simulation.upgrades.bambooSteamer = true;
+      simulation.upgrades.patioSeating = true;
+      simulation.upgrades.streetCart = true;
       diorama.setFurnitureStyle('bistro');
       diorama.setExpansion(true);
       diorama.setKitchenTier('upgraded');
       diorama.setTakeoutUpgrade(true);
       diorama.setDishwasherUpgrade(true);
       diorama.setTeaStationUpgrade(true);
+      diorama.setSteamerUpgrade(true);
+      diorama.setSteamerCount(3);
+      simulation.steamerStock = 3;
+      diorama.setPatioUpgrade(true);
+      diorama.setStreetCartUpgrade(true);
       diorama.setSignboardStyle('modern');
       diorama.setFloorStyle('terrazzo');
       diorama.setWallStyle('celadon');
       renderUpgradeShop();
+      renderFrame(0.016);
     },
     benchmarkFrames: (n = 5) => {
       const times: number[] = [];

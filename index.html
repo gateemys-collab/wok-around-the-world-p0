@@ -85,6 +85,7 @@
           <button class="pill-btn" data-cam="kitchen">明厨</button>
           <button class="pill-btn" data-cam="dining">大厅</button>
           <button class="pill-btn" data-cam="storefront">店外</button>
+          <button class="pill-btn" data-cam="market">街市</button>
         </div>
         <div class="pill-group zoom-group" role="group" aria-label="镜头缩放">
           <button class="pill-btn icon-only" id="btn-zoom-in" title="放大">＋</button>
@@ -139,7 +140,32 @@
           <div class="prep-stock-list" id="prep-stock-farm"></div>
           <div class="prep-section-title" id="prep-menu-title">今日黑板菜单（精选 2–4 道挂牌晚市）</div>
           <div class="prep-menu-chips" id="prep-menu-chips"></div>
+          <button type="button" class="stall-jump-btn" id="btn-prep-to-stall">逛对街 3D 鲜货摊 · 解锁更多底料与配料 →</button>
           <button class="action-btn prep-launch-btn" id="btn-launch-day">完成采买 · 挂牌晚市 →</button>
+        </div>
+      </div>
+
+      <!-- Across-the-Street 3D Market Stall Modal (Progressive Ingredient Unlocking + Fresh Stall Stock) -->
+      <div id="stall-modal" class="day-modal hidden" role="dialog" aria-modal="true" aria-label="对街鲜货摊位">
+        <div class="receipt-card stall-card">
+          <div class="receipt-head">
+            <span class="store-seal" id="stall-seal">市</span>
+            <div style="flex:1">
+              <h2 id="stall-title">唐人街早市鲜货摊</h2>
+              <div class="rcpt-sub" id="stall-sub">CHINATOWN MORNING STALL · 解锁新中式底料与干货</div>
+            </div>
+            <span class="cash-chip" id="stall-cash">$48</span>
+            <button class="drawer-close" id="btn-stall-close" title="关闭">✕</button>
+          </div>
+          <div class="stall-tabs" role="tablist">
+            <button type="button" class="stall-tab active" data-stall="chinatown">唐人街早市 · 中式底料</button>
+            <button type="button" class="stall-tab" data-stall="farm">本地农夫市集 · 西式配料</button>
+          </div>
+          <div class="prep-section-title" id="stall-unlock-title">摊位进货渠道（一次解锁，永久可在研发台组新菜）</div>
+          <div class="stall-unlock-list" id="stall-unlock-list"></div>
+          <div class="prep-section-title" id="stall-stock-title">今日摊位现买补货</div>
+          <div class="prep-stock-list" id="stall-stock-list"></div>
+          <button type="button" class="action-btn" id="btn-stall-to-lab">去研发试吃台组新菜 →</button>
         </div>
       </div>
 
@@ -372,6 +398,7 @@
             <span class="phase-pill phase-day">白天自由筹备 · 无倒计时</span>
             <span class="boss-buffs" id="boss-prep-buffs"></span>
             <div class="boss-staff-mini">
+              <button type="button" class="staff-chip market-jump-chip" id="btn-bar-market" title="过斑马线逛对街3D鲜货摊，解锁新食材">逛对街市集</button>
               <button type="button" class="staff-chip" id="btn-bar-sous" title="切换副厨小宝岗位">小宝：自动掌勺</button>
               <button type="button" class="staff-chip" id="btn-bar-waiter" title="切换服务员阿林岗位">阿林：主动传菜</button>
             </div>
