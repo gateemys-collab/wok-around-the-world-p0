@@ -14,7 +14,8 @@ export type StationHit =
   | { kind: 'fridge' }
   | { kind: 'wok'; index: number }
   | { kind: 'pass' }
-  | { kind: 'table'; index: number };
+  | { kind: 'table'; index: number }
+  | { kind: 'courier' };
 
 export interface TableSlot {
   id: number;
@@ -29,6 +30,7 @@ export interface TableSlot {
   chairAnchors: THREE.Group[];
   dishMount: THREE.Group;
   teaPot: THREE.Group;
+  decorGroup: THREE.Group;
   isExpansion?: boolean;
 }
 
@@ -41,6 +43,8 @@ export interface DioramaController {
   setFurnitureStyle: (style: 'classic' | 'bistro') => void;
   setExpansion: (expanded: boolean) => void;
   setKitchenTier: (tier: 'standard' | 'upgraded') => void;
+  setDishwasherUpgrade: (owned: boolean) => void;
+  setTeaStationUpgrade: (owned: boolean) => void;
   setSignboardStyle: (style: 'crimson' | 'walnut' | 'modern') => void;
   setFloorStyle: (style: 'oak' | 'terrazzo' | 'tile') => void;
   setWallStyle: (style: 'cream' | 'celadon' | 'brick') => void;
@@ -62,6 +66,7 @@ export interface DioramaController {
   setWokContent: (wokIndex: number, recipe: RecipeDef | null) => void;
   setWokMotion: (wokIndex: number, tossY: number, tiltX: number) => void;
   setFridgePulse: (amount: number) => void;
+  setHoverHighlight: (pos: THREE.Vector3 | null, radius?: number) => void;
   setNightFactor: (t: number) => void;
   getActiveWok: () => THREE.Object3D;
 }
@@ -1309,6 +1314,33 @@ export function buildRestaurantDiorama(
     teaPot.visible = false;
     g.add(teaPot);
 
+    // Upscale Dining Upgrade Decor (woven cream & terracotta linen runner + warm amber glass tea-candle!)
+    const decorGroup = new THREE.Group();
+    const runnerMat = new THREE.MeshStandardMaterial({ color: 0xf4ead8, roughness: 0.92 });
+    const runnerTrimMat = new THREE.MeshStandardMaterial({ color: 0xb24735, roughness: 0.88 });
+    const runner = shadowBox(tw * 0.88, 0.006, td * 0.28, runnerMat, 0, th + 0.004, 0);
+    runner.castShadow = false;
+    decorGroup.add(runner);
+    const trimA = shadowBox(tw * 0.88, 0.007, 0.018, runnerTrimMat, 0, th + 0.0045, td * 0.12);
+    trimA.castShadow = false;
+    decorGroup.add(trimA);
+    const trimB = shadowBox(tw * 0.88, 0.007, 0.018, runnerTrimMat, 0, th + 0.0045, -td * 0.12);
+    trimB.castShadow = false;
+    decorGroup.add(trimB);
+    // Warm amber tea-candle jar on table edge
+    const candleJarMat = new THREE.MeshStandardMaterial({
+      color: 0xf5c066,
+      emissive: new THREE.Color(0xff9c38),
+      emissiveIntensity: 0.85,
+      roughness: 0.25,
+    });
+    registerEmissive(candleJarMat, 0.75, 2.0);
+    const candleJar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.022, 0.048, 12), candleJarMat);
+    candleJar.position.set(-tw * 0.34, th + 0.025, td * 0.24);
+    decorGroup.add(candleJar);
+    decorGroup.visible = false;
+    g.add(decorGroup);
+
     // Sculpted Blender Pendant Lamp centered above the table
     const pendant = assets.props.pendantLamp.clone(true);
     pendant.position.set(0, 2.52, 0);
@@ -1327,6 +1359,7 @@ export function buildRestaurantDiorama(
       chairAnchors,
       dishMount,
       teaPot,
+      decorGroup,
       isExpansion,
     };
   };
@@ -1339,16 +1372,77 @@ export function buildRestaurantDiorama(
   tableSlots.push(makeTableSet(4, 1.05, 0.25, false, false));   // Inner 2-top
   tableSlots.push(makeTableSet(5, 1.05, 2.15, false, true));    // Expansion 6th Table (Toggleable!)
 
+  // Real 3D Upgrade #1: Commercial Stainless Dishwasher installed beside the Sink!
+  const dishwasherUpgradeGroup = new THREE.Group();
+  dishwasherUpgradeGroup.position.set(-2.32, 0, -3.68);
+  dishwasherUpgradeGroup.add(shadowBox(0.58, 0.86, 0.72, mats.stainlessSteel, 0, 0.43, 0));
+  dishwasherUpgradeGroup.add(shadowBox(0.54, 0.14, 0.04, mats.darkSteel, 0, 0.76, 0.36));
+  dishwasherUpgradeGroup.add(shadowBox(0.36, 0.03, 0.045, mats.brassSatin, 0, 0.60, 0.37));
+  dishwasherUpgradeGroup.add(shadowBox(0.10, 0.04, 0.045, ledGreenMat, 0.18, 0.76, 0.365));
+  dishwasherUpgradeGroup.visible = false;
+  kitchenGroup.add(dishwasherUpgradeGroup);
+
+  // Real 3D Upgrade #2: Brass & Yixing Kung-Fu Tea Station in the Dining Hall!
+  const teaStationUpgradeGroup = new THREE.Group();
+  teaStationUpgradeGroup.position.set(1.85, 0, -1.62);
+  teaStationUpgradeGroup.rotation.y = 0;
+  teaStationUpgradeGroup.add(shadowBox(0.92, 0.84, 0.48, mats.woodTableWalnut, 0, 0.42, 0));
+  teaStationUpgradeGroup.add(shadowBox(0.96, 0.05, 0.52, mats.woodTableOak, 0, 0.86, 0));
+  const samovarMat = new THREE.MeshStandardMaterial({ color: 0xc99446, roughness: 0.26, metalness: 0.82 });
+  const urnBody = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.38, 16), samovarMat);
+  urnBody.position.set(-0.18, 1.08, 0);
+  urnBody.castShadow = true;
+  teaStationUpgradeGroup.add(urnBody);
+  const urnLid = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), samovarMat);
+  urnLid.position.set(-0.18, 1.26, 0);
+  teaStationUpgradeGroup.add(urnLid);
+  const teaCupMat = new THREE.MeshStandardMaterial({ color: 0x5f967c, roughness: 0.30 });
+  for (let tc = 0; tc < 3; tc++) {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.028, 0.052, 12), teaCupMat);
+    cup.position.set(0.14 + tc * 0.095, 0.91, 0.04);
+    teaStationUpgradeGroup.add(cup);
+  }
+  teaStationUpgradeGroup.visible = false;
+  diningGroup.add(teaStationUpgradeGroup);
+
+  // Soft Glowing Floor Hover Highlight Ring (visual affordance when hovering clickable 3D customers/stations!)
+  const hoverRingMat = new THREE.MeshBasicMaterial({
+    color: 0xf4b942,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+  });
+  const hoverRing = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.56, 32), hoverRingMat);
+  hoverRing.rotation.x = -Math.PI / 2;
+  hoverRing.position.set(0, 0.018, 0);
+  hoverRing.visible = false;
+  root.add(hoverRing);
+
+  const sageVelvetMat = new THREE.MeshStandardMaterial({ color: 0x4b745d, roughness: 0.88 });
+
   function rebuildChairs(style: 'classic' | 'bistro') {
     currentFurnitureStyle = style;
     const proto = style === 'classic' ? assets.props.chairClassic : assets.props.chairBistro;
-    const topMat = style === 'classic' ? mats.woodTableOak : mats.woodTableWalnut;
-    tableTopMeshes.forEach((m) => (m.material = topMat));
+    // Keep warm honey-oak tabletops in BOTH tiers (never muddy dark brown!) and add cozy linen runners + tea-candles in upgraded tier!
+    tableTopMeshes.forEach((m) => (m.material = mats.woodTableOak));
 
     tableSlots.forEach((slot) => {
+      slot.decorGroup.visible = style === 'bistro';
       slot.chairAnchors.forEach((anchor) => {
         while (anchor.children.length > 0) anchor.remove(anchor.children[0]);
         const chair = proto.clone(true);
+        if (style === 'bistro') {
+          // Warm sage-jade velvet seat cushions instead of harsh sterile white (GLB colors are linear RGB)!
+          chair.traverse((o) => {
+            if ((o as THREE.Mesh).isMesh) {
+              const mesh = o as THREE.Mesh;
+              const sm = mesh.material as THREE.MeshStandardMaterial;
+              if (sm && sm.color && sm.color.r > 0.42 && sm.color.g > 0.38 && sm.color.b > 0.30) {
+                mesh.material = sageVelvetMat;
+              }
+            }
+          });
+        }
         anchor.add(chair);
       });
     });
@@ -1462,6 +1556,17 @@ export function buildRestaurantDiorama(
     fridge.scale.set(sx, sy, sx);
   }
 
+  function setHoverHighlight(pos: THREE.Vector3 | null, radius = 0.56) {
+    if (!pos) {
+      hoverRing.visible = false;
+      return;
+    }
+    hoverRing.visible = true;
+    hoverRing.position.set(pos.x, 0.022, pos.z);
+    const sc = radius / 0.56;
+    hoverRing.scale.set(sc, sc, 1);
+  }
+
   placeDishOnTable(0, 'cheese_fried_dumplings');
   placeDishOnTable(2, 'kung_pao');
   placeDishOnTable(3, 'pineapple_mapo_tofu');
@@ -1486,6 +1591,12 @@ export function buildRestaurantDiorama(
     },
     setKitchenTier(tier) {
       kitchenUpgradeGroup.visible = tier === 'upgraded';
+    },
+    setDishwasherUpgrade(owned: boolean) {
+      dishwasherUpgradeGroup.visible = owned;
+    },
+    setTeaStationUpgrade(owned: boolean) {
+      teaStationUpgradeGroup.visible = owned;
     },
     setSignboardStyle(style) {
       signFace.material =
@@ -1533,6 +1644,7 @@ export function buildRestaurantDiorama(
     setWokContent,
     setWokMotion,
     setFridgePulse,
+    setHoverHighlight,
     setNightFactor(t: number) {
       nightEmissives.forEach((e) => {
         e.mat.emissiveIntensity = THREE.MathUtils.lerp(e.day, e.night, t);

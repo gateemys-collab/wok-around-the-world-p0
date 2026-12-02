@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export type CharacterId =
   | 'chef'
+  | 'sous_chef'
   | 'waiter'
   | 'courier'
   | 'customer_a'
@@ -37,6 +38,7 @@ export async function loadAllAssets(onProgress?: (ratio: number) => void): Promi
   const loader = new GLTFLoader();
   const charIds: CharacterId[] = [
     'chef',
+    'sous_chef',
     'waiter',
     'courier',
     'customer_a',

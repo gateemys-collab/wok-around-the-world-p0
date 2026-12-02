@@ -1555,24 +1555,28 @@ body[data-theme='night'] .kb-preview.match {
 .formula-icons {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
+}
+
+.formula-icons .ico {
+  filter: drop-shadow(0 1px 1.5px rgba(34, 22, 14, 0.16));
 }
 
 .f-plus {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
-  opacity: 0.55;
+  opacity: 0.6;
   margin: 0 1px;
 }
 
 .kb-col {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .kb-col-lbl {
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 700;
   color: var(--ink-muted);
   letter-spacing: 0.02em;
@@ -1582,7 +1586,7 @@ body[data-theme='night'] .kb-preview.match {
 
 .kb-div {
   width: 1px;
-  height: 36px;
+  height: 46px;
   background: var(--border-strong);
   margin: 0 2px;
   flex-shrink: 0;
@@ -1591,17 +1595,34 @@ body[data-theme='night'] .kb-preview.match {
 
 .kb-btn {
   position: relative;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+  width: 42px;
+  height: 46px;
+  padding: 2px 1px 3px;
+  border-radius: 10px;
   border: 1.5px solid var(--border-soft);
   background: var(--bg-chip);
   color: var(--ink-primary);
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
   cursor: pointer;
   transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease;
   flex-shrink: 0;
+}
+
+.kb-btn .kb-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink-secondary);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.kb-btn.active .kb-lbl {
+  color: var(--accent-red);
 }
 
 .kb-btn:hover {
@@ -1616,7 +1637,7 @@ body[data-theme='night'] .kb-preview.match {
 .kb-btn.active {
   border-color: var(--accent-red);
   background: var(--accent-red-soft);
-  box-shadow: 0 0 0 2px rgba(159, 53, 40, 0.22);
+  box-shadow: 0 0 0 2px rgba(159, 53, 40, 0.24);
 }
 
 .kb-btn.stock-empty {
@@ -1626,10 +1647,10 @@ body[data-theme='night'] .kb-preview.match {
 
 .kb-btn .stock-tag {
   position: absolute;
-  right: -3px;
-  bottom: -3px;
-  min-width: 14px;
-  height: 14px;
+  right: -4px;
+  top: -4px;
+  min-width: 15px;
+  height: 15px;
   padding: 0 3px;
   border-radius: 99px;
   background: #2d231c;
@@ -1640,6 +1661,7 @@ body[data-theme='night'] .kb-preview.match {
   display: grid;
   place-items: center;
   line-height: 1;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
 }
 
 .kb-btn.stock-empty .stock-tag {
@@ -1649,7 +1671,7 @@ body[data-theme='night'] .kb-preview.match {
 .kb-preview {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .kb-twist-clear {
@@ -1660,8 +1682,8 @@ body[data-theme='night'] .kb-preview.match {
   background: rgba(159, 53, 40, 0.1);
   color: var(--accent-red);
   border-radius: 6px;
-  padding: 1px 4px;
-  font-size: 10px;
+  padding: 1px 5px;
+  font-size: 11px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -1673,18 +1695,18 @@ body[data-theme='night'] .kb-preview.match {
 
 .kb-fire-btn {
   margin-left: 3px;
-  height: 34px;
+  height: 46px;
   align-self: flex-end;
-  padding: 0 12px;
-  border-radius: 9px;
+  padding: 0 13px;
+  border-radius: 10px;
   border: none;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   background: linear-gradient(180deg, #c64532, #9b2d1f);
   color: #fff9ef;
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -1713,10 +1735,10 @@ body[data-theme='night'] .kb-preview.match {
   box-shadow: none;
 }
 
-@media (min-width: 1120px) and (max-width: 1410px) {
+@media (min-width: 1120px) and (max-width: 1620px) {
   body.drawer-open .kitchen-bar {
-    left: calc(50% - 60px);
-    bottom: 60px;
+    left: calc(50% - 150px);
+    bottom: 62px;
   }
 }
 
@@ -1844,24 +1866,31 @@ body[data-theme='night'] .kb-preview.match {
 }
 
 /* Narrow Desktop / Tablet / Mobile Landscape Zero-Overlap Adjustments */
-@media (max-width: 1260px) {
+@media (max-width: 1360px) {
   .kitchen-bar {
-    bottom: max(56px, calc(env(safe-area-inset-bottom) + 46px));
-    padding: 4px 7px 5px;
+    bottom: max(58px, calc(env(safe-area-inset-bottom) + 48px));
+    padding: 5px 8px 6px;
     gap: 3px;
   }
   .kb-btn {
-    width: 29px;
-    height: 29px;
-    border-radius: 7px;
+    width: 38px;
+    height: 41px;
+    border-radius: 8px;
+  }
+  .kb-btn .ico svg {
+    width: 22px;
+    height: 22px;
+  }
+  .kb-btn .kb-lbl {
+    font-size: 8.5px;
   }
   .kb-fire-btn {
-    height: 29px;
-    padding: 0 9px;
-    font-size: 11px;
+    height: 41px;
+    padding: 0 10px;
+    font-size: 11.5px;
   }
   .kb-div {
-    height: 28px;
+    height: 38px;
   }
 }
 
@@ -1892,23 +1921,37 @@ body[data-theme='night'] .kb-preview.match {
   }
   .kitchen-bar {
     bottom: max(46px, calc(env(safe-area-inset-bottom) + 38px));
+    padding: 4px 6px 5px;
   }
   .kb-col-lbl {
     font-size: 8px;
   }
   .kb-btn {
-    width: 27px;
-    height: 27px;
+    width: 34px;
+    height: 36px;
+    border-radius: 7px;
   }
-  .kb-btn .stock-tag {
-    min-width: 12px;
-    height: 12px;
+  .kb-btn .ico svg {
+    width: 19px;
+    height: 19px;
+  }
+  .kb-btn .kb-lbl {
     font-size: 8px;
   }
+  .kb-btn .stock-tag {
+    min-width: 13px;
+    height: 13px;
+    font-size: 8px;
+    right: -3px;
+    top: -3px;
+  }
   .kb-fire-btn {
-    height: 27px;
-    padding: 0 8px;
-    font-size: 10.5px;
+    height: 36px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+  .kb-div {
+    height: 34px;
   }
   .kb-controls-row {
     gap: 3px;

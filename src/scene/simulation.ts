@@ -228,6 +228,7 @@ function extractSkinnedRig(model: THREE.Object3D): SkinnedRig {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
+      const hasVertColor = Boolean(mesh.geometry.attributes.color);
 
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       mats.forEach((m) => {
@@ -235,13 +236,15 @@ function extractSkinnedRig(model: THREE.Object3D): SkinnedRig {
         const sm = m as THREE.MeshStandardMaterial;
         if (sm.isMeshStandardMaterial && !sm.userData._clayEnhanced) {
           sm.userData._clayEnhanced = true;
-          const isShoeOrLeather = /shoe|sole|leather|boot|glasses|strap|handbag/i.test(sm.name);
-          const isSkin = /skin/i.test(sm.name);
+          const isShoeOrLeather = /shoe|sole|leather|boot|glasses|strap|handbag|belt/i.test(sm.name);
+          const isSkin = /skin|nose/i.test(sm.name);
+          const isHair = /hair|mustache/i.test(sm.name);
+          sm.vertexColors = hasVertColor;
           sm.bumpMap = clayBump;
-          sm.bumpScale = isSkin ? 0.0022 : isShoeOrLeather ? 0.0028 : 0.0042;
-          sm.envMapIntensity = isShoeOrLeather ? 0.95 : 0.65;
+          sm.bumpScale = isSkin ? 0.0008 : isHair ? 0.0014 : isShoeOrLeather ? 0.0015 : 0.0024;
+          sm.envMapIntensity = isShoeOrLeather ? 1.0 : isHair ? 0.85 : 0.68;
           if (sm.color.r > 0.92 && sm.color.g > 0.92 && sm.color.b > 0.92) {
-            sm.color.setRGB(0.92, 0.89, 0.84);
+            sm.color.setRGB(0.93, 0.90, 0.86);
           }
           sm.needsUpdate = true;
         }
@@ -252,7 +255,7 @@ function extractSkinnedRig(model: THREE.Object3D): SkinnedRig {
   const contactShadow = new THREE.Mesh(_contactShadowGeo, getContactShadowMaterial());
   contactShadow.rotation.x = -Math.PI / 2;
   contactShadow.position.set(0, 0.006, 0.02);
-  contactShadow.scale.set(0.56, 0.44, 1);
+  contactShadow.scale.set(0.54, 0.42, 1);
   contactShadow.renderOrder = 2;
   model.add(contactShadow);
 
@@ -280,40 +283,51 @@ function setBoneDelta(
   }
 }
 
-type PoseMode = 'idle' | 'walk' | 'sit_wait' | 'sit_eat' | 'sit_shock' | 'sit_yum' | 'cook' | 'carry_walk' | 'wait';
+type PoseMode =
+  | 'idle'
+  | 'walk'
+  | 'sit_wait'
+  | 'sit_eat'
+  | 'sit_shock'
+  | 'sit_yum'
+  | 'cook'
+  | 'scrub'
+  | 'reach'
+  | 'carry_walk'
+  | 'wait';
 
 function applySkinnedPose(rig: SkinnedRig, mode: PoseMode, phase: number, dt: number) {
-  const lerp = Math.min(1, dt * 11);
+  const lerp = Math.min(1, dt * 12);
   const B = rig.bones;
 
   const isSeated = mode === 'sit_eat' || mode === 'sit_shock' || mode === 'sit_yum' || mode === 'sit_wait';
   rig.contactShadow.position.z = THREE.MathUtils.lerp(rig.contactShadow.position.z, isSeated ? 0.24 : 0.02, lerp);
-  rig.contactShadow.scale.x = THREE.MathUtils.lerp(rig.contactShadow.scale.x, isSeated ? 0.44 : 0.56, lerp);
-  rig.contactShadow.scale.y = THREE.MathUtils.lerp(rig.contactShadow.scale.y, isSeated ? 0.34 : 0.44, lerp);
+  rig.contactShadow.scale.x = THREE.MathUtils.lerp(rig.contactShadow.scale.x, isSeated ? 0.42 : 0.54, lerp);
+  rig.contactShadow.scale.y = THREE.MathUtils.lerp(rig.contactShadow.scale.y, isSeated ? 0.34 : 0.42, lerp);
 
   let hipsDrop = 0;
   let spineX = 0, spineY = 0, spineZ = 0;
   let headX = 0, headY = 0, headZ = 0;
-  let uaLX = 0, uaLZ = 0.10, laLX = 0;
-  let uaRX = 0, uaRZ = -0.10, laRX = 0;
+  let uaLX = 0, uaLZ = 0.08, laLX = 0;
+  let uaRX = 0, uaRZ = -0.08, laRX = 0;
   let thLX = 0, thRX = 0, shLX = 0, shRX = 0;
 
   if (mode === 'walk' || mode === 'carry_walk') {
-    const s = Math.sin(phase * 7.6);
-    const c = Math.cos(phase * 7.6);
-    hipsDrop = -Math.abs(c) * 0.032;
-    spineY = -s * 0.10;
-    spineZ = s * 0.05;
-    headZ = -s * 0.04;
-    thLX = -s * 0.56;
-    thRX = s * 0.56;
-    shLX = Math.max(0, -c) * 0.62;
-    shRX = Math.max(0, c) * 0.62;
+    const s = Math.sin(phase * 8.4);
+    const c = Math.cos(phase * 8.4);
+    hipsDrop = -Math.abs(c) * 0.028;
+    spineY = -s * 0.09;
+    spineZ = s * 0.04;
+    headZ = -s * 0.03;
+    thLX = -s * 0.54;
+    thRX = s * 0.54;
+    shLX = Math.max(0, -c) * 0.58;
+    shRX = Math.max(0, c) * 0.58;
     if (mode === 'walk') {
-      uaLX = s * 0.48;
-      uaRX = -s * 0.48;
-      laLX = -0.22 - Math.max(0, -s) * 0.25;
-      laRX = -0.22 - Math.max(0, s) * 0.25;
+      uaLX = s * 0.46;
+      uaRX = -s * 0.46;
+      laLX = -0.22 - Math.max(0, -s) * 0.22;
+      laRX = -0.22 - Math.max(0, s) * 0.22;
     } else {
       uaLX = -0.62;
       uaRX = -0.62;
@@ -321,79 +335,99 @@ function applySkinnedPose(rig: SkinnedRig, mode: PoseMode, phase: number, dt: nu
       laRX = -0.88;
     }
   } else if (isSeated) {
-    hipsDrop = 0.20;
-    thLX = -1.42;
-    thRX = -1.42;
-    shLX = 1.40;
-    shRX = 1.40;
+    // Calibrated for 1:5.5 realistic figurine leg proportions (z_hip ~0.80 -> chair seat ~0.46m!)
+    hipsDrop = 0.33;
+    thLX = -1.46;
+    thRX = -1.46;
+    shLX = 1.44;
+    shRX = 1.44;
 
     if (mode === 'sit_wait') {
       const wave = Math.sin(phase * 4.2);
       spineX = 0.05;
-      headY = Math.sin(phase * 1.4) * 0.18;
-      uaLX = -0.30;
-      laLX = -0.50;
-      uaRX = -1.18 + wave * 0.14;
-      uaRZ = -0.22;
-      laRX = -0.55 + wave * 0.18;
+      headY = Math.sin(phase * 1.4) * 0.16;
+      uaLX = -0.28;
+      laLX = -0.46;
+      uaRX = -1.16 + wave * 0.14;
+      uaRZ = -0.20;
+      laRX = -0.52 + wave * 0.18;
     } else if (mode === 'sit_shock') {
-      const tremble = Math.sin(phase * 26.0) * 0.07;
-      spineX = -0.15;
-      headX = -0.10;
+      const tremble = Math.sin(phase * 24.0) * 0.06;
+      spineX = -0.14;
+      headX = -0.09;
       headY = tremble;
-      headZ = Math.sin(phase * 16.0) * 0.08;
-      uaLX = -1.28;
-      uaRX = -1.28;
-      uaLZ = 0.14;
-      uaRZ = -0.14;
-      laLX = -1.18;
-      laRX = -1.18;
+      headZ = Math.sin(phase * 14.0) * 0.07;
+      uaLX = -1.24;
+      uaRX = -1.24;
+      uaLZ = 0.12;
+      uaRZ = -0.12;
+      laLX = -1.14;
+      laRX = -1.14;
     } else if (mode === 'sit_yum') {
       const bounce = Math.abs(Math.sin(phase * 6.5));
-      hipsDrop = 0.20 - bounce * 0.035;
+      hipsDrop = 0.33 - bounce * 0.032;
       spineX = 0.06;
-      headZ = Math.sin(phase * 6.5) * 0.15;
-      headX = -0.06;
-      uaLX = -0.78 - bounce * 0.22;
-      uaRX = -0.78 - bounce * 0.22;
-      uaLZ = 0.24;
-      uaRZ = -0.24;
-      laLX = -0.85;
-      laRX = -0.85;
+      headZ = Math.sin(phase * 6.5) * 0.14;
+      headX = -0.05;
+      uaLX = -0.76 - bounce * 0.20;
+      uaRX = -0.76 - bounce * 0.20;
+      uaLZ = 0.22;
+      uaRZ = -0.22;
+      laLX = -0.82;
+      laRX = -0.82;
     } else {
       const eatWave = Math.sin(phase * 2.5);
       spineX = 0.10 + Math.max(0, eatWave) * 0.06;
-      headX = 0.16 + Math.max(0, eatWave) * 0.10;
-      headY = Math.sin(phase * 0.9) * 0.16;
-      uaLX = -0.45;
-      laLX = -0.65;
-      uaRX = -0.65 - Math.max(0, eatWave) * 0.35;
-      laRX = -0.78 - Math.max(0, eatWave) * 0.35;
+      headX = 0.15 + Math.max(0, eatWave) * 0.10;
+      headY = Math.sin(phase * 0.9) * 0.15;
+      uaLX = -0.44;
+      laLX = -0.64;
+      uaRX = -0.64 - Math.max(0, eatWave) * 0.34;
+      laRX = -0.76 - Math.max(0, eatWave) * 0.34;
     }
   } else if (mode === 'cook') {
-    const stir = Math.sin(phase * 7.2);
-    const toss = Math.sin(phase * 3.6);
-    hipsDrop = 0.02 - Math.abs(toss) * 0.025;
+    const stir = Math.sin(phase * 7.6);
+    const toss = Math.sin(phase * 3.8);
+    hipsDrop = 0.02 - Math.abs(toss) * 0.024;
     spineX = 0.14;
-    spineY = stir * 0.15;
-    headX = 0.16;
-    headZ = stir * 0.06;
+    spineY = stir * 0.14;
+    headX = 0.14;
+    headZ = stir * 0.05;
     uaLX = -0.78 + toss * 0.22;
     laLX = -0.68 + toss * 0.24;
     uaRX = -0.84 - stir * 0.30;
     laRX = -0.72 + stir * 0.36;
+  } else if (mode === 'scrub') {
+    // Energetic Airplane-Chefs style two-handed dish scrubbing at the 3D Sink!
+    const scrub = Math.sin(phase * 15.0);
+    hipsDrop = 0.04;
+    spineX = 0.22;
+    spineY = scrub * 0.08;
+    headX = 0.28;
+    uaLX = -0.88 + scrub * 0.18;
+    laLX = -0.72 - scrub * 0.22;
+    uaRX = -0.88 - scrub * 0.18;
+    laRX = -0.72 + scrub * 0.22;
+  } else if (mode === 'reach') {
+    // Reaching into Fridge or sliding dish onto Pass Counter!
+    spineX = 0.12;
+    headX = -0.04;
+    uaLX = -1.05;
+    laLX = -0.45;
+    uaRX = -1.05;
+    laRX = -0.45;
   } else if (mode === 'wait') {
     const breath = Math.sin(phase * 2.2);
-    hipsDrop = -breath * 0.010;
-    headY = Math.sin(phase * 1.1) * 0.22;
+    hipsDrop = -breath * 0.008;
+    headY = Math.sin(phase * 1.1) * 0.20;
     uaLX = -0.06;
     uaRX = -0.06;
-    laLX = -0.18;
-    laRX = -0.18;
+    laLX = -0.16;
+    laRX = -0.16;
   } else {
     const breath = Math.sin(phase * 2.1);
-    hipsDrop = -breath * 0.008;
-    headY = Math.sin(phase * 0.8) * 0.14;
+    hipsDrop = -breath * 0.007;
+    headY = Math.sin(phase * 0.8) * 0.12;
     laLX = -0.14;
     laRX = -0.14;
   }
@@ -579,11 +613,27 @@ export class RestaurantSimulation {
   private popups: FloatingPopup[] = [];
   private wokBurstTimer = 0;
 
-  // Staff Rigs
+  // Staff Rigs + Bustling Kitchen State Machine ("Airplane Chefs" style movement!)
   private chefRig: SkinnedRig;
   private chefPhase = 0;
   private chefRot = { value: Math.PI };
   private chefMischiefTimer = 0;
+  private chefTask: 'wok' | 'to_sink' | 'scrub_sink' | 'to_fridge' | 'reach_fridge' | 'to_pass' | 'reach_pass' = 'wok';
+  private chefWorkTimer = 0;
+  private chefTarget = new THREE.Vector3(-1.35, 0, -2.68);
+  private chefTargetRot = Math.PI;
+
+  // Live 3D Sous-Chef Apprentice NPC (spawns visibly when hiring Kitchen Helper!)
+  private sousRig: SkinnedRig;
+  private sousPhase = 0;
+  private sousRot = { value: Math.PI };
+  private sousTask: 'idle' | 'to_sink' | 'scrub' | 'to_fridge' | 'reach' = 'idle';
+  private sousTimer = 0;
+  private sousTarget = new THREE.Vector3(-2.65, 0, -2.55);
+  private sousTargetRot = Math.PI;
+
+  // Foodie Blogger Viral Rush (15s tip boost when Chloe loves a Fusion dish!)
+  public viralRushTimer = 0;
 
   private waiterRig: SkinnedRig;
   private waiterTray: THREE.Group;
@@ -630,6 +680,15 @@ export class RestaurantSimulation {
     this.chefRig = extractSkinnedRig(chefModel);
     this.exprBank.applyToCharacter(chefModel, 'happy');
 
+    // 1b. Live 3D Sous-Chef Apprentice Xiao-Bao (hidden until hired via Upgrade Shop!)
+    const sousModel = SkeletonUtils.clone(assets.chars.sous_chef);
+    sousModel.position.set(-2.65, 0, -2.55);
+    sousModel.rotation.y = Math.PI;
+    sousModel.visible = false;
+    this.group.add(sousModel);
+    this.sousRig = extractSkinnedRig(sousModel);
+    this.exprBank.applyToCharacter(sousModel, 'happy');
+
     // 2. Waiter Ming + Walnut Tray
     const waiterModel = SkeletonUtils.clone(assets.chars.waiter);
     waiterModel.position.set(1.55, 0, -0.82);
@@ -648,13 +707,16 @@ export class RestaurantSimulation {
     this.waiterDishSlot = new THREE.Group();
     this.waiterDishSlot.position.y = 0.012;
     this.waiterTray.add(this.waiterDishSlot);
-    this.waiterTray.position.set(0, 0.94, 0.36);
+    this.waiterTray.position.set(0, 1.06, 0.36);
     this.waiterTray.visible = false;
     waiterModel.add(this.waiterTray);
 
-    // 3. NYC Delivery Rider Marcus
+    // 3. NYC Delivery Rider Marcus (directly clickable!)
     const courierModel = SkeletonUtils.clone(assets.chars.courier);
     courierModel.position.set(-6.15, -0.04, -2.8);
+    courierModel.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) o.userData.stationHit = { kind: 'courier' } as StationHit;
+    });
     this.group.add(courierModel);
     this.courierRig = extractSkinnedRig(courierModel);
     this.exprBank.applyToCharacter(courierModel, 'happy');
@@ -666,7 +728,7 @@ export class RestaurantSimulation {
     );
     bagMesh.castShadow = true;
     this.courierBag.add(bagMesh);
-    this.courierBag.position.set(-0.26, 0.64, 0.12);
+    this.courierBag.position.set(-0.24, 0.78, 0.12);
     this.courierBag.visible = false;
     courierModel.add(this.courierBag);
 
@@ -1011,7 +1073,68 @@ export class RestaurantSimulation {
     return { ok: true, matched };
   }
 
-  /** Direct 3D Raycast click on any interactive station in the diorama! */
+  /** Returns all clickable 3D character roots (Customers & Courier) so clicking directly on a person works! */
+  public getCharacterHitTargets(): THREE.Object3D[] {
+    const out: THREE.Object3D[] = [this.courierRig.root];
+    for (const c of this.customers) {
+      if (c.state !== 'outside') {
+        c.rig.root.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) {
+            o.userData.stationHit = { kind: 'table', index: c.tableIndex } as StationHit;
+          }
+        });
+        out.push(c.rig.root);
+      }
+    }
+    return out;
+  }
+
+  public getChefDebug() {
+    return {
+      x: Math.round(this.chefRig.root.position.x * 100) / 100,
+      z: Math.round(this.chefRig.root.position.z * 100) / 100,
+      task: this.chefTask,
+      sousVisible: this.sousRig.root.visible,
+    };
+  }
+
+  /** Returns floor center & radius for glowing 3D hover highlight ring (only if station has an active action!) */
+  public getHitHoverInfo(hit: StationHit): { pos: THREE.Vector3; radius: number } | null {
+    if (this.dayOver || this.prepPhase) return null;
+    if (hit.kind === 'sink' && this.dirtyPlates > 0) {
+      return { pos: new THREE.Vector3(-2.95, 0, -3.52), radius: 0.72 };
+    }
+    if (hit.kind === 'fridge') {
+      const low = (Object.keys(this.stock) as StockKey[]).some((k) => this.stock[k] <= 3);
+      if (low) return { pos: new THREE.Vector3(-4.35, 0, -3.45), radius: 0.72 };
+      return null;
+    }
+    if (hit.kind === 'wok') {
+      if (this.woks[hit.index]?.order) {
+        return { pos: new THREE.Vector3(hit.index === 0 ? -1.35 : -0.55, 0, -3.42), radius: 0.52 };
+      }
+      return null;
+    }
+    if (hit.kind === 'pass' && this.passDishes.length > 0 && this.waiterState === 'idle') {
+      return { pos: new THREE.Vector3(-0.75, 0, -1.25), radius: 0.62 };
+    }
+    if (hit.kind === 'courier' && (this.courierState === 'needs_accept' || this.courierState === 'waiting_food')) {
+      return { pos: this.courierRig.root.position.clone(), radius: 0.56 };
+    }
+    if (hit.kind === 'table') {
+      const slot = this.diorama.tableSlots[hit.index];
+      if (!slot) return null;
+      const hasAction =
+        this.checkouts.has(hit.index) ||
+        this.customers.some(
+          (c) => c.tableIndex === hit.index && (c.state === 'ready_order' || c.state === 'waiting_food')
+        );
+      if (hasAction) return { pos: slot.center.clone(), radius: 0.88 };
+    }
+    return null;
+  }
+
+  /** Direct 3D Raycast click on any interactive station or character in the diorama! */
   public handleStationHit(hit: StationHit): boolean {
     if (this.dayOver || this.prepPhase) return false;
     if (hit.kind === 'sink') {
@@ -1032,6 +1155,20 @@ export class RestaurantSimulation {
           : { kind: 'serve_pass', passId: top.id }
       );
     }
+    if (hit.kind === 'courier') {
+      if (this.courierState === 'needs_accept') {
+        return this.handleAction({ kind: 'takeout_accept' });
+      }
+      const takeoutPass = this.passDishes.find((p) => p.order.targetType === 'takeout');
+      if (takeoutPass) {
+        return this.handleAction({ kind: 'takeout_serve', passId: takeoutPass.id });
+      }
+      const takeoutTkt = this.pendingTickets.find((t) => t.targetType === 'takeout');
+      if (takeoutTkt) {
+        return this.handleAction({ kind: 'select_ticket', ticketId: takeoutTkt.id });
+      }
+      return false;
+    }
     if (hit.kind === 'table') {
       if (this.checkouts.has(hit.index)) {
         return this.handleAction({ kind: 'checkout', tableIndex: hit.index });
@@ -1041,6 +1178,13 @@ export class RestaurantSimulation {
       );
       if (ready) {
         return this.handleAction({ kind: 'take_order', tableIndex: hit.index });
+      }
+      // If a ready dish for this table is sitting on the pass counter, clicking the customer/table serves them directly!
+      const passForTable = this.passDishes.find(
+        (p) => p.order.targetType === 'table' && p.order.tableIndex === hit.index
+      );
+      if (passForTable && this.waiterState === 'idle') {
+        return this.handleAction({ kind: 'serve_pass', passId: passForTable.id });
       }
       const waiting = this.customers.find(
         (c) => c.tableIndex === hit.index && c.state === 'waiting_food'
@@ -1145,7 +1289,12 @@ export class RestaurantSimulation {
       const washed = Math.min(2, this.dirtyPlates);
       this.dirtyPlates -= washed;
       this.cleanPlates = Math.min(this.maxPlates, this.cleanPlates + washed);
-      this.sinkWashTimer = 0.85;
+      this.sinkWashTimer = 0.95;
+      // Dispatch Chef Zhang to dash over to the 3D Sink & scrub!
+      this.chefTask = 'to_sink';
+      this.chefTarget.set(-2.95, 0, -2.92);
+      this.chefTargetRot = Math.PI;
+      this.chefWorkTimer = 0.80;
       this.diorama.setSinkDirtyCount(this.dirtyPlates);
       this.diorama.setPassCleanCount(this.cleanPlates);
       this.effects.emitBurst('suds', new THREE.Vector3(-2.95, 1.05, -3.62));
@@ -1163,7 +1312,12 @@ export class RestaurantSimulation {
       for (const k of lowKeys) {
         this.stock[k] += 5;
       }
-      this.fridgePulseTimer = 0.48;
+      this.fridgePulseTimer = 0.55;
+      // Dispatch Chef Zhang to dash over to the 3D Fridge!
+      this.chefTask = 'to_fridge';
+      this.chefTarget.set(-4.05, 0, -2.82);
+      this.chefTargetRot = Math.PI;
+      this.chefWorkTimer = 0.58;
       this.effects.emitBurst('frost', new THREE.Vector3(-4.25, 1.6, -3.25));
       sfx.fridgeRestock();
       this.addPopup(new THREE.Vector3(-4.25, 2.45, -3.4), `补料 +5 (-$${cost})`, 'gold', 'fridge');
@@ -1192,7 +1346,6 @@ export class RestaurantSimulation {
       if (idx === -1) return false;
       const item = this.passDishes[idx];
 
-      // Dine-in dishes require a clean ceramic plate!
       if (item.order.targetType === 'table' && this.cleanPlates <= 0) {
         sfx.warnBuzz();
         this.addPopup(new THREE.Vector3(-2.95, 1.72, -3.55), '没干净盘子! 快洗碗', 'red', 'sink');
@@ -1234,7 +1387,6 @@ export class RestaurantSimulation {
         return true;
       }
 
-      // Consume 1 clean plate and dispatch Waiter Ming!
       this.cleanPlates = Math.max(0, this.cleanPlates - 1);
       this.diorama.setPassCleanCount(this.cleanPlates);
       this.waiterDelivery = item;
@@ -1255,13 +1407,13 @@ export class RestaurantSimulation {
       if (!ck) return false;
       this.checkouts.delete(action.tableIndex);
       this.diorama.clearTableDish(action.tableIndex);
-      // Dirty plate goes straight to the Stainless Prep Sink!
       this.dirtyPlates += 1;
       this.diorama.setSinkDirtyCount(this.dirtyPlates);
-      const total = ck.amount + ck.tip;
+      const viralTip = this.viralRushTimer > 0 ? Math.round(ck.tip * 0.5) : 0;
+      const total = ck.amount + ck.tip + viralTip;
       this.cash += total;
       this.dayGross += ck.amount;
-      this.dayTips += ck.tip;
+      this.dayTips += ck.tip + viralTip;
       this.dayServed += 1;
       if (ck.wokHei) this.dayWokHei += 1;
       const slot = this.diorama.tableSlots[action.tableIndex];
@@ -1295,6 +1447,12 @@ export class RestaurantSimulation {
     this.syncPassMount();
     this.diorama.setWokContent(wok.index, null);
     this.diorama.setWokMotion(wok.index, 0, 0);
+
+    // Chef Zhang turns & dashes over to the Pass Counter to slide the steaming plate out!
+    this.chefTask = 'to_pass';
+    this.chefTarget.set(-0.82, 0, -1.92);
+    this.chefTargetRot = 0;
+    this.chefWorkTimer = 0.42;
 
     const flameOrigin = new THREE.Vector3(wok.worldPos.x, 1.08, -3.55);
     if (wokHei && wok.order.matched) {
@@ -1373,6 +1531,22 @@ export class RestaurantSimulation {
         this.setCustomerExpr(c, 'shock');
       }
       return;
+    }
+
+    // Foodie Blogger Chloe (customer_a) snaps viral photo on matched Fusion dishes -> 15s Tip Rush!
+    if (c.charId === 'customer_a' && recipe.isFusion && !burnt && !recipe.isDarkCuisine) {
+      this.viralRushTimer = 15;
+      this.localRep = Math.min(100, this.localRep + 4);
+      const slot = this.diorama.tableSlots[c.tableIndex];
+      if (slot) {
+        this.effects.emitBurst('coins', new THREE.Vector3(slot.center.x, 1.35, slot.center.z));
+        this.addPopup(
+          new THREE.Vector3(slot.center.x, 1.85, slot.center.z),
+          '探店打卡! 15s 小费+50%',
+          'gold',
+          'sparkle'
+        );
+      }
     }
 
     const isSpicy = recipe.base === 'mapo' || recipe.id === 'mapo_tofu';
@@ -1671,6 +1845,7 @@ export class RestaurantSimulation {
     }
 
     if (this.wokBurstTimer > 0) this.wokBurstTimer = Math.max(0, this.wokBurstTimer - dt);
+    if (this.viralRushTimer > 0) this.viralRushTimer = Math.max(0, this.viralRushTimer - dt);
 
     // Dynamic 3D Sink running faucet & foam scrub animation
     if (this.sinkWashTimer > 0) {
@@ -1684,7 +1859,7 @@ export class RestaurantSimulation {
     // Dynamic 3D Fridge bounce pulse animation
     if (this.fridgePulseTimer > 0) {
       this.fridgePulseTimer = Math.max(0, this.fridgePulseTimer - dt);
-      const wave = Math.sin((this.fridgePulseTimer / 0.48) * Math.PI);
+      const wave = Math.sin((this.fridgePulseTimer / 0.55) * Math.PI);
       this.diorama.setFridgePulse(wave);
     } else {
       this.diorama.setFridgePulse(0);
@@ -1700,6 +1875,7 @@ export class RestaurantSimulation {
 
     this.updateAutomations(dt);
     this.updateWoksAndChef(dt);
+    this.updateSousChef(dt);
     this.updateWaiter(dt);
     this.updateCourier(dt);
     this.updateCustomers(dt);
@@ -1714,19 +1890,24 @@ export class RestaurantSimulation {
         this.autoWashTimer = 0;
         this.dirtyPlates -= 1;
         this.cleanPlates = Math.min(this.maxPlates, this.cleanPlates + 1);
-        this.sinkWashTimer = 0.5;
+        this.sinkWashTimer = 0.55;
         this.diorama.setSinkDirtyCount(this.dirtyPlates);
         this.diorama.setPassCleanCount(this.cleanPlates);
         this.effects.emitBurst('suds', new THREE.Vector3(-2.95, 1.05, -3.62));
       }
     }
 
-    // 2. Auto-Restock Kitchen Helper upgrade OR showcase mode
+    // 2. Auto-Restock Kitchen Helper (Sous-Chef Xiao-Bao!) OR showcase mode
     if (this.upgrades.autoRestock || this.mode === 'showcase') {
       for (const k of Object.keys(this.stock) as StockKey[]) {
         if (this.stock[k] <= 0) {
           this.stock[k] += 5;
-          this.fridgePulseTimer = 0.35;
+          this.fridgePulseTimer = 0.45;
+          this.effects.emitBurst('frost', new THREE.Vector3(-4.25, 1.6, -3.25));
+          this.sousTask = 'to_fridge';
+          this.sousTarget.set(-4.05, 0, -2.75);
+          this.sousTargetRot = Math.PI;
+          this.sousTimer = 0.7;
           if (this.mode === 'service') {
             const cost = Math.min(this.cash, 4);
             this.cash -= cost;
@@ -1763,7 +1944,6 @@ export class RestaurantSimulation {
     const rent = 35 + (this.day - 1) * 10;
     this.cash = Math.max(0, this.cash - rent);
 
-    // End-of-day fresh ingredient spoilage (~35% leftover decays so morning prep matters!)
     let spoiled = 0;
     for (const k of Object.keys(this.stock) as StockKey[]) {
       const decay = Math.floor(this.stock[k] * 0.35);
@@ -1792,6 +1972,32 @@ export class RestaurantSimulation {
     sfx.coinCheckout();
   }
 
+  private moveRigToward(
+    pos: THREE.Vector3,
+    rotRef: { value: number },
+    target: THREE.Vector3,
+    speed: number,
+    dt: number
+  ): boolean {
+    const dx = target.x - pos.x;
+    const dz = target.z - pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.08) {
+      pos.x = target.x;
+      pos.z = target.z;
+      return true;
+    }
+    const step = Math.min(dist, speed * dt);
+    pos.x += (dx / dist) * step;
+    pos.z += (dz / dist) * step;
+    const desired = Math.atan2(dx, dz);
+    let diff = desired - rotRef.value;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    rotRef.value += diff * Math.min(1, dt * 12);
+    return false;
+  }
+
   private updateWoksAndChef(dt: number) {
     this.chefPhase += dt;
     if (this.chefMischiefTimer > 0) {
@@ -1801,6 +2007,7 @@ export class RestaurantSimulation {
 
     const maxWoks = this.upgrades.kitchenUpgraded ? 2 : 1;
     let cookingAny = false;
+    let activeWokIdx = 0;
     for (let i = 0; i < maxWoks; i++) {
       const w = this.woks[i];
       if (!w.order) {
@@ -1808,9 +2015,9 @@ export class RestaurantSimulation {
         continue;
       }
       cookingAny = true;
+      activeWokIdx = i;
       w.progress += dt / w.order.cookedRecipe.cookSec;
 
-      // Dynamic physical 3D wok toss & tilt while cooking!
       const toss = Math.max(0, Math.sin(this.chefPhase * 8.2 + i * 1.9)) * 0.055;
       const tilt = Math.sin(this.chefPhase * 8.2 + i * 1.9) * 0.14;
       this.diorama.setWokMotion(i, toss, tilt);
@@ -1822,21 +2029,121 @@ export class RestaurantSimulation {
       }
     }
 
+    // Kinetic "Airplane Chefs" Chef Zhang dashing between Sink / Fridge / Pass / Wok 0 & Wok 1!
+    const pos = this.chefRig.root.position;
+    let pose: PoseMode = cookingAny ? 'cook' : 'idle';
+
+    if (this.chefTask === 'to_sink' || this.chefTask === 'to_fridge' || this.chefTask === 'to_pass') {
+      pose = 'walk';
+      const arrived = this.moveRigToward(pos, this.chefRot, this.chefTarget, 3.6, dt);
+      if (arrived) {
+        this.chefTask =
+          this.chefTask === 'to_sink'
+            ? 'scrub_sink'
+            : this.chefTask === 'to_fridge'
+            ? 'reach_fridge'
+            : 'reach_pass';
+      }
+    } else if (
+      this.chefTask === 'scrub_sink' ||
+      this.chefTask === 'reach_fridge' ||
+      this.chefTask === 'reach_pass'
+    ) {
+      let diff = this.chefTargetRot - this.chefRot.value;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.chefRot.value += diff * Math.min(1, dt * 12);
+      pose = this.chefTask === 'scrub_sink' ? 'scrub' : 'reach';
+      this.chefWorkTimer -= dt;
+      if (this.chefWorkTimer <= 0) {
+        this.chefTask = 'wok';
+      }
+    } else {
+      // Slide smoothly between Left Wok (-1.35) and Right Wok (-0.55)!
+      const desiredWokX = activeWokIdx === 1 && maxWoks > 1 ? -0.55 : -1.35;
+      const home = new THREE.Vector3(desiredWokX, 0, -2.68);
+      const distHome = Math.hypot(home.x - pos.x, home.z - pos.z);
+      if (distHome > 0.12) {
+        pose = 'walk';
+        this.moveRigToward(pos, this.chefRot, home, 3.4, dt);
+      } else {
+        pos.x = THREE.MathUtils.lerp(pos.x, home.x, Math.min(1, dt * 10));
+        pos.z = THREE.MathUtils.lerp(pos.z, home.z, Math.min(1, dt * 10));
+        let diff = Math.PI - this.chefRot.value;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.chefRot.value += diff * Math.min(1, dt * 10);
+      }
+    }
+
     // Celebratory hop for Chef Zhang on golden Wok-Hei!
     if (this.chefHopTimer > 0) {
       this.chefHopTimer = Math.max(0, this.chefHopTimer - dt);
-      this.chefRig.root.position.y = Math.sin((this.chefHopTimer / 0.48) * Math.PI) * 0.16;
+      pos.y = Math.sin((this.chefHopTimer / 0.48) * Math.PI) * 0.16;
     } else {
-      this.chefRig.root.position.y = 0;
+      pos.y = 0;
     }
 
-    this.chefRot.value = THREE.MathUtils.lerp(this.chefRot.value, Math.PI, Math.min(1, dt * 8));
     this.chefRig.root.rotation.y = this.chefRot.value;
-    if (cookingAny) {
-      applySkinnedPose(this.chefRig, 'cook', this.chefPhase, dt);
+    applySkinnedPose(this.chefRig, pose, this.chefPhase, dt);
+  }
+
+  /** Live 3D Sous-Chef Apprentice Xiao-Bao patrolling Sink & Fridge when hired! */
+  private updateSousChef(dt: number) {
+    const active = this.upgrades.autoRestock;
+    this.sousRig.root.visible = active;
+    if (!active) return;
+
+    this.sousPhase += dt;
+    const pos = this.sousRig.root.position;
+    let pose: PoseMode = 'idle';
+
+    if (this.sousTask === 'idle') {
+      if (this.dirtyPlates > 0 && !this.upgrades.dishwasher) {
+        this.sousTask = 'to_sink';
+        this.sousTarget.set(-2.95, 0, -2.88);
+        this.sousTargetRot = Math.PI;
+        this.sousTimer = 0.9;
+      } else {
+        // Gentle helper idle near prep/sink corner
+        const home = new THREE.Vector3(-2.48, 0, -2.55);
+        if (Math.hypot(home.x - pos.x, home.z - pos.z) > 0.12) {
+          pose = 'walk';
+          this.moveRigToward(pos, this.sousRot, home, 2.5, dt);
+        } else {
+          let diff = Math.PI - this.sousRot.value;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          this.sousRot.value += diff * Math.min(1, dt * 8);
+        }
+      }
+    } else if (this.sousTask === 'to_sink' || this.sousTask === 'to_fridge') {
+      pose = 'walk';
+      if (this.moveRigToward(pos, this.sousRot, this.sousTarget, 2.8, dt)) {
+        this.sousTask = this.sousTask === 'to_sink' ? 'scrub' : 'reach';
+      }
     } else {
-      applySkinnedPose(this.chefRig, 'idle', this.chefPhase, dt);
+      let diff = this.sousTargetRot - this.sousRot.value;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.sousRot.value += diff * Math.min(1, dt * 10);
+      pose = this.sousTask === 'scrub' ? 'scrub' : 'reach';
+      this.sousTimer -= dt;
+      if (this.sousTimer <= 0) {
+        if (this.sousTask === 'scrub' && this.dirtyPlates > 0) {
+          this.dirtyPlates -= 1;
+          this.cleanPlates = Math.min(this.maxPlates, this.cleanPlates + 1);
+          this.sinkWashTimer = 0.45;
+          this.diorama.setSinkDirtyCount(this.dirtyPlates);
+          this.diorama.setPassCleanCount(this.cleanPlates);
+          this.effects.emitBurst('suds', new THREE.Vector3(-2.95, 1.05, -3.62));
+        }
+        this.sousTask = 'idle';
+      }
     }
+
+    this.sousRig.root.rotation.y = this.sousRot.value;
+    applySkinnedPose(this.sousRig, pose, this.sousPhase, dt);
   }
 
   private updateWaiter(dt: number) {
