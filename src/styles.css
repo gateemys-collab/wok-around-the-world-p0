@@ -1960,3 +1960,191 @@ body[data-theme='night'] .kb-preview.match {
     gap: 2px;
   }
 }
+
+/* =========================================================
+   P3 Management Systems: NYC Health Grade, Pricing Controls, Regulars & Morning Prep
+   ========================================================= */
+.grade-chip {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 6px;
+  letter-spacing: 0.02em;
+  color: #fcf7ee;
+}
+
+.grade-chip.grade-A {
+  background: #1e5b96;
+}
+
+.grade-chip.grade-B {
+  background: #2c7848;
+}
+
+.grade-chip.grade-C {
+  background: #c4791d;
+}
+
+.hud-chips-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.inspect-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 99px;
+  background: rgba(196, 121, 29, 0.92);
+  color: #fff9ef;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: var(--shadow-chip);
+  animation: pulseGold 0.7s ease-in-out infinite alternate;
+}
+
+.inspect-chip.hidden {
+  display: none;
+}
+
+.prep-chop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--bg-chip);
+  font-size: 11.5px;
+  color: var(--ink-primary);
+}
+
+.menu-price-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 0;
+  border-bottom: 1px dotted var(--border-soft);
+}
+
+.menu-price-line:last-child {
+  border-bottom: none;
+}
+
+.menu-price-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.menu-price-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.menu-price-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.price-step-btn {
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-glass-strong);
+  color: var(--ink-primary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+
+.price-step-btn:hover {
+  background: var(--accent-red);
+  color: #fcf7ee;
+  border-color: transparent;
+}
+
+.price-val {
+  min-width: 30px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.price-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.price-tag.tag-value {
+  background: rgba(60, 128, 86, 0.18);
+  color: var(--accent-jade);
+}
+
+.price-tag.tag-fair {
+  background: rgba(94, 71, 51, 0.12);
+  color: var(--ink-secondary);
+}
+
+.price-tag.tag-premium {
+  background: rgba(184, 126, 40, 0.22);
+  color: var(--accent-gold);
+}
+
+.price-tag.tag-high {
+  background: rgba(180, 48, 34, 0.18);
+  color: var(--accent-red);
+}
+
+.regulars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.regular-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: var(--bg-chip);
+  border: 1px solid var(--border-soft);
+}
+
+.regular-info strong {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink-primary);
+}
+
+.regular-info span {
+  display: block;
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+
+.regular-stars {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--accent-gold);
+  white-space: nowrap;
+}

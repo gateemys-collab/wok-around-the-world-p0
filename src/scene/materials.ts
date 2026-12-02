@@ -40,6 +40,7 @@ export interface MaterialBank {
   artFramePrint1: THREE.MeshStandardMaterial;
   artFramePrint2: THREE.MeshStandardMaterial;
   nycGradeAMat: THREE.MeshStandardMaterial;
+  nycGradeMats: Record<'A' | 'B' | 'C', THREE.MeshStandardMaterial>;
   calendarMat: THREE.MeshStandardMaterial;
   plaqueMat: THREE.MeshStandardMaterial;
   clockFaceMat: THREE.MeshStandardMaterial;
@@ -390,11 +391,12 @@ function createSubwayTileTexture(): THREE.CanvasTexture {
   });
 }
 
-function createNycGradeATexture(): THREE.CanvasTexture {
+function createNycGradeTexture(grade: 'A' | 'B' | 'C'): THREE.CanvasTexture {
+  const accent = grade === 'A' ? '#1e5b96' : grade === 'B' ? '#2c7848' : '#c4791d';
   return makeCanvasTexture(256, 320, (ctx, w, h) => {
     ctx.fillStyle = '#f6f2e8';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#1e5b96';
+    ctx.fillStyle = accent;
     ctx.fillRect(14, 14, w - 28, 76);
     ctx.fillStyle = '#f6f2e8';
     ctx.font = 'bold 20px sans-serif';
@@ -403,14 +405,14 @@ function createNycGradeATexture(): THREE.CanvasTexture {
     ctx.font = '600 13px sans-serif';
     ctx.fillText('SANITARY INSPECTION GRADE', w / 2, 72);
 
-    ctx.strokeStyle = '#1e5b96';
+    ctx.strokeStyle = accent;
     ctx.lineWidth = 6;
     ctx.strokeRect(14, 14, w - 28, h - 28);
 
-    ctx.fillStyle = '#1e5b96';
+    ctx.fillStyle = accent;
     ctx.font = 'bold 170px Georgia, serif';
     ctx.textBaseline = 'middle';
-    ctx.fillText('A', w / 2, 198);
+    ctx.fillText(grade, w / 2, 198);
 
     ctx.fillStyle = '#5c554c';
     ctx.font = '600 13px sans-serif';
@@ -686,7 +688,12 @@ export function createMaterialBank(): MaterialBank {
     wallMenuMat: new THREE.MeshStandardMaterial({ map: createWallMenuTexture(), roughness: 0.65 }),
     artFramePrint1: new THREE.MeshStandardMaterial({ map: createArtPrintTexture(1), roughness: 0.70 }),
     artFramePrint2: new THREE.MeshStandardMaterial({ map: createArtPrintTexture(2), roughness: 0.70 }),
-    nycGradeAMat: new THREE.MeshStandardMaterial({ map: createNycGradeATexture(), roughness: 0.45 }),
+    nycGradeAMat: new THREE.MeshStandardMaterial({ map: createNycGradeTexture('A'), roughness: 0.45 }),
+    nycGradeMats: {
+      A: new THREE.MeshStandardMaterial({ map: createNycGradeTexture('A'), roughness: 0.45 }),
+      B: new THREE.MeshStandardMaterial({ map: createNycGradeTexture('B'), roughness: 0.45 }),
+      C: new THREE.MeshStandardMaterial({ map: createNycGradeTexture('C'), roughness: 0.45 }),
+    },
     calendarMat: new THREE.MeshStandardMaterial({ map: createCalendarTexture(), roughness: 0.72 }),
     plaqueMat: new THREE.MeshStandardMaterial({ map: createPlaqueTexture(), roughness: 0.42, metalness: 0.14 }),
     clockFaceMat: new THREE.MeshStandardMaterial({ map: createClockFaceTexture(), roughness: 0.35 }),

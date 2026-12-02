@@ -337,6 +337,8 @@ async function bootstrap() {
   const hudMarket = document.getElementById('hud-market')!;
   const hudMarketIcon = document.getElementById('hud-market-icon')!;
   const hudMarketText = document.getElementById('hud-market-text')!;
+  const hudGrade = document.getElementById('hud-grade')!;
+  const hudInspect = document.getElementById('hud-inspect')!;
   const btnOpenPrep = document.getElementById('btn-open-prep')!;
 
   const setTimeMode = (mode: TimeMode, instant = false) => {
@@ -683,21 +685,64 @@ async function bootstrap() {
   });
 
   // =========================================================
-  // TAB 3: ACTIVE MENU LIST
+  // TAB 3: ACTIVE MENU PRICING & NEIGHBORHOOD REGULARS ARCHIVE
   // =========================================================
   const activeMenuList = document.getElementById('active-menu-list')!;
+  const regularsList = document.getElementById('regulars-list')!;
   const bizServed = document.getElementById('biz-served')!;
-  const bizWokHei = document.getElementById('biz-wokhei')!;
-  const bizQueue = document.getElementById('biz-queue')!;
+  const bizHygiene = document.getElementById('biz-hygiene')!;
+  const bizPrep = document.getElementById('biz-prep')!;
+
+  const renderRegularsList = () => {
+    regularsList.innerHTML = '';
+    for (const reg of simulation.regulars) {
+      const card = document.createElement('div');
+      card.className = 'regular-card';
+      const starsStr = '★'.repeat(reg.stars) + '☆'.repeat(Math.max(0, 3 - reg.stars));
+      card.innerHTML = `
+        <div class="regular-info">
+          <strong>${reg.name} · ${reg.role}</strong>
+          <span>${reg.palateLabel}</span>
+        </div>
+        <span class="regular-stars" title="常客星级：每星小费+15%、耐心+4秒">${starsStr}</span>
+      `;
+      regularsList.appendChild(card);
+    }
+  };
 
   const renderActiveMenuList = () => {
     activeMenuList.innerHTML = '';
     for (const r of simulation.activeMenu) {
+      const info = simulation.getDishPriceInfo(r);
+      const tagCls =
+        info.tag === '超值'
+          ? 'tag-value'
+          : info.tag === '合理'
+          ? 'tag-fair'
+          : info.tag === '溢价'
+          ? 'tag-premium'
+          : 'tag-high';
       const row = document.createElement('div');
-      row.className = 'menu-line';
-      row.innerHTML = `<span>${renderIcon(r.icon, 15)} ${r.name} ${getRecipeFormulaIcons(r)}${r.isFusion ? ` <em>${r.verdict}</em>` : ''}</span><b>$${r.price}</b>`;
+      row.className = 'menu-price-line';
+      row.innerHTML = `
+        <div class="menu-price-meta">
+          <span class="menu-price-title">${renderIcon(r.icon, 15)} ${r.name} <span class="price-tag ${tagCls}">${info.tag}</span></span>
+        </div>
+        <div class="menu-price-ctrl">
+          <button type="button" class="price-step-btn" data-d="-1">−</button>
+          <span class="price-val">$${info.price}</span>
+          <button type="button" class="price-step-btn" data-d="1">+</button>
+        </div>
+      `;
+      row.querySelectorAll<HTMLButtonElement>('.price-step-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          simulation.adjustDishPrice(r.id, Number(btn.dataset.d));
+          renderActiveMenuList();
+        });
+      });
       activeMenuList.appendChild(row);
     }
+    renderRegularsList();
   };
   renderActiveMenuList();
 
@@ -862,17 +907,23 @@ async function bootstrap() {
   const prepMktText = document.getElementById('prep-mkt-text')!;
   const prepStockList = document.getElementById('prep-stock-list')!;
   const prepMenuChips = document.getElementById('prep-menu-chips')!;
+  const btnMorningChop = document.getElementById('btn-morning-chop') as HTMLButtonElement;
   const btnPrepClose = document.getElementById('btn-prep-close')!;
   const btnLaunchDay = document.getElementById('btn-launch-day')!;
 
   const renderPrepModal = () => {
     const st = simulation.getHudState();
-    prepTitle.textContent = st.prepPhase ? `第 ${st.day} 天 · 开市备货` : `第 ${st.day} 天 · 行情与补货`;
+    prepTitle.textContent = st.prepPhase ? `第 ${st.day} 天 · 晨间备餐与进货` : `第 ${st.day} 天 · 行情与备货`;
     prepCash.textContent = `$${st.cash}`;
     prepMktIcon.innerHTML = renderIcon(st.market.icon, 20);
     prepMktText.textContent = st.market.badge;
     btnPrepClose.style.display = st.prepPhase ? 'none' : '';
     btnLaunchDay.textContent = st.prepPhase ? `开启第 ${st.day} 天营业` : '返回店面继续营业';
+
+    const alreadyPrepped = st.preppedDishesLeft >= 5;
+    btnMorningChop.textContent = alreadyPrepped ? '✓ 已备好 5 道' : '切配 -$4';
+    btnMorningChop.classList.toggle('owned', alreadyPrepped);
+    btnMorningChop.disabled = alreadyPrepped || st.cash < 4;
 
     prepStockList.innerHTML = '';
     for (const s of STOCK_CATALOG) {
@@ -910,9 +961,10 @@ async function bootstrap() {
     prepMenuChips.innerHTML = '';
     for (const r of poolMap.values()) {
       const onMenu = simulation.activeMenu.some((m) => m.id === r.id);
+      const livePrice = simulation.getDishPrice(r);
       const chip = document.createElement('button');
       chip.className = `prep-menu-chip${onMenu ? ' active' : ''}`;
-      chip.innerHTML = `${renderIcon(r.icon, 14)} ${r.name} $${r.price}`;
+      chip.innerHTML = `${renderIcon(r.icon, 14)} ${r.name} $${livePrice}`;
       chip.addEventListener('click', () => {
         simulation.toggleRecipeOnMenu(r);
         renderPrepModal();
@@ -921,6 +973,12 @@ async function bootstrap() {
       prepMenuChips.appendChild(chip);
     }
   };
+
+  btnMorningChop.addEventListener('click', () => {
+    if (simulation.doPreShiftPrep()) {
+      renderPrepModal();
+    }
+  });
 
   const openPrepModal = () => {
     renderPrepModal();
@@ -1179,6 +1237,12 @@ async function bootstrap() {
     hudDayLabel.textContent = `第 ${st.day} 天`;
     hudClock.textContent = st.clockText;
     hudCash.textContent = `$${st.cash}`;
+    hudGrade.textContent = `${st.healthGrade} 级`;
+    hudGrade.className = `grade-chip grade-${st.healthGrade}`;
+    hudInspect.classList.toggle('hidden', !st.inspectionActive);
+    if (st.inspectionActive) {
+      hudInspect.textContent = `卫生巡检中 · ${st.inspectionSec}s`;
+    }
     hudDayFill.style.width = `${Math.round(st.dayProgress * 100)}%`;
     hudTrad.textContent = `${st.tradRep}`;
     hudLocal.textContent = `${st.localRep}`;
@@ -1191,8 +1255,8 @@ async function bootstrap() {
       hudMarketText.textContent = st.market.badge;
     }
     bizServed.textContent = `${st.servedToday}`;
-    bizWokHei.textContent = `${st.wokHeiToday}`;
-    bizQueue.textContent = `${st.pendingTickets.length} / ${st.passCount}`;
+    bizHygiene.textContent = `${st.healthGrade} · ${st.hygieneScore}`;
+    bizPrep.textContent = `${st.preppedDishesLeft} / 5`;
 
     const ticketSig =
       `${st.selectedTicketId ?? ''}|${st.freeWoks}|` +
@@ -1233,10 +1297,12 @@ async function bootstrap() {
     if (st.dayOver && st.summary && shownModalDay !== st.day) {
       shownModalDay = st.day;
       const s = st.summary;
-      document.getElementById('rcpt-title')!.textContent = `第 ${s.day} 天 · 打烊结算`;
+      document.getElementById('rcpt-title')!.textContent = `第 ${s.day} 天 · 打烊核算`;
       document.getElementById('rcpt-served')!.textContent =
         s.wrongCount > 0 ? `${s.served} 单（错${s.wrongCount}）` : `${s.served} 单`;
       document.getElementById('rcpt-wokhei')!.textContent = `${s.wokHei} 次`;
+      document.getElementById('rcpt-grade')!.textContent = `${s.healthGrade} 级 (${s.hygieneScore}分)`;
+      document.getElementById('rcpt-stars')!.textContent = `${s.regularStarsTotal} ★`;
       document.getElementById('rcpt-gross')!.textContent = `+$${s.grossRevenue}`;
       document.getElementById('rcpt-tips')!.textContent = `+$${s.tips}`;
       document.getElementById('rcpt-stock')!.textContent = `-$${s.stockSpent}`;
@@ -1246,7 +1312,7 @@ async function bootstrap() {
       document.getElementById('rcpt-cash')!.textContent = `$${s.cashAfter}`;
       document.getElementById('rcpt-trad')!.textContent = `${s.tradRep}`;
       document.getElementById('rcpt-local')!.textContent = `${s.localRep}`;
-      document.getElementById('btn-next-day')!.textContent = `第 ${s.day + 1} 天进货准备 →`;
+      document.getElementById('btn-next-day')!.textContent = `核算完毕 · 第 ${s.day + 1} 天备餐与进货 →`;
       dayModal.classList.remove('hidden');
     }
   };
@@ -1353,6 +1419,17 @@ async function bootstrap() {
       syncLabRecipe(found);
     },
     getChefDebug: () => simulation.getChefDebug(),
+    adjustDishPrice: (recipeId: string, delta: number) => {
+      const p = simulation.adjustDishPrice(recipeId, delta);
+      renderActiveMenuList();
+      renderFrame(0.016);
+      return p;
+    },
+    triggerInspectionNow: () => {
+      const g = simulation.triggerInspectionNow();
+      renderFrame(0.016);
+      return g;
+    },
     applyUpgradeShowcase: () => {
       simulation.upgrades.bistroChairs = true;
       simulation.upgrades.expandedTables = true;
