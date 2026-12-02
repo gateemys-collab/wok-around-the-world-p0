@@ -19,44 +19,48 @@
     "washed": true,
     "cleanBeforeWash": 4,
     "cleanAfterWash": 6,
-    "restocked": false,
     "cashBefore": 42,
     "cashAfter": 66,
-    "servedToday": 1
+    "servedToday": 1,
+    "twistToggleCheck": {
+      "afterAdd": "pineapple",
+      "afterSecondClick": "classic",
+      "afterPreviewClearChip": "classic"
+    }
   },
   "metricsDayHigh": {
-    "fps": 0.1,
+    "fps": 0.3,
     "drawCalls": 674,
-    "triangles": 165188,
-    "geometries": 565,
+    "triangles": 165240,
+    "geometries": 567,
     "textures": 179,
     "width": 1440,
     "height": 840,
     "pixelRatio": 1,
     "highQuality": true,
-    "avgFrameMs": 9106.4
+    "avgFrameMs": 2898.8
   },
   "metricsUpgraded": {
     "fps": 60,
-    "drawCalls": 734,
-    "triangles": 160512,
-    "geometries": 648,
-    "textures": 190,
+    "drawCalls": 745,
+    "triangles": 167464,
+    "geometries": 677,
+    "textures": 193,
     "width": 1440,
     "height": 840,
     "pixelRatio": 1,
     "highQuality": true
   },
   "metricsMobileLow": {
-    "fps": 1,
+    "fps": 0.8,
     "drawCalls": 674,
-    "triangles": 165188,
-    "geometries": 565,
+    "triangles": 165240,
+    "geometries": 567,
     "textures": 179,
     "width": 844,
     "height": 390,
     "pixelRatio": 1.15,
     "highQuality": false,
-    "avgFrameMs": 1038.8
+    "avgFrameMs": 1226.4
   }
 }

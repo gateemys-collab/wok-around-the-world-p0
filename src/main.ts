@@ -3,7 +3,7 @@ import './styles.css';
 import { createMaterialBank } from './scene/materials';
 import { loadAllAssets } from './scene/assets';
 import { createLightingRig, type TimeMode } from './scene/lighting';
-import { buildRestaurantDiorama } from './scene/diorama';
+import { buildRestaurantDiorama, type StationHit } from './scene/diorama';
 import {
   DISH_CATALOG,
   DishComposer,
@@ -15,6 +15,7 @@ import {
   getBaseStockKey,
   getRecipeFormulaIcons,
   getTwistStockKey,
+  renderFormulaHtml,
   type BaseKind,
   type DishId,
   type MethodKind,
@@ -25,6 +26,7 @@ import {
 import { AmbientEffects } from './scene/effects';
 import { RestaurantSimulation, type StationAction } from './scene/simulation';
 import { DishTurntableViewer } from './ui/dishViewer';
+import { renderIcon, type IconKey } from './ui/icons';
 import { sfx } from './audio/sfx';
 
 type CamPreset = 'overview' | 'kitchen' | 'dining' | 'storefront';
@@ -36,18 +38,19 @@ interface CamTarget {
   polar: number;
 }
 
+// Tuned overview camera: crisp unobstructed sightline to 3D Sink, Fridge, Woks, Pass & all Tables!
 const CAM_PRESETS: Record<CamPreset, CamTarget> = {
   overview: {
-    target: new THREE.Vector3(-0.35, 0.95, -0.35),
-    distance: 16.4,
-    azimuth: -0.74,
-    polar: 0.96,
+    target: new THREE.Vector3(-0.55, 0.92, -0.55),
+    distance: 15.8,
+    azimuth: -0.56,
+    polar: 0.87,
   },
   kitchen: {
-    target: new THREE.Vector3(-0.65, 1.05, -3.15),
-    distance: 6.4,
-    azimuth: -0.32,
-    polar: 0.84,
+    target: new THREE.Vector3(-1.35, 1.05, -3.25),
+    distance: 6.8,
+    azimuth: -0.26,
+    polar: 0.82,
   },
   dining: {
     target: new THREE.Vector3(-1.35, 0.78, 0.85),
@@ -63,7 +66,17 @@ const CAM_PRESETS: Record<CamPreset, CamTarget> = {
   },
 };
 
+function hydrateStaticIcons() {
+  document.querySelectorAll<HTMLElement>('[data-ico]').forEach((el) => {
+    const key = el.dataset.ico as IconKey;
+    const size = Number(el.dataset.icoSize || '15');
+    el.innerHTML = renderIcon(key, size);
+  });
+}
+
 async function bootstrap() {
+  hydrateStaticIcons();
+
   const canvas = document.getElementById('scene-canvas') as HTMLCanvasElement;
   const loadOverlay = document.getElementById('loading-overlay')!;
   const loadFill = document.getElementById('loading-fill')!;
@@ -111,7 +124,7 @@ async function bootstrap() {
   const effects = new AmbientEffects();
   scene.add(effects.group);
 
-  const simulation = new RestaurantSimulation(assets, diorama, dishComposer);
+  const simulation = new RestaurantSimulation(assets, diorama, dishComposer, effects);
   scene.add(simulation.group);
 
   const dishCanvas = document.getElementById('dish-canvas') as HTMLCanvasElement;
@@ -121,7 +134,7 @@ async function bootstrap() {
   setTimeout(() => loadOverlay.classList.add('done'), 180);
 
   // =========================================================
-  // DAMPED DIORAMA CAMERA CONTROLLER
+  // DAMPED DIORAMA CAMERA CONTROLLER + DIRECT 3D RAYCAST CLICKING
   // =========================================================
   const startPreset = CAM_PRESETS[initCam] ?? CAM_PRESETS.overview;
   const curTarget = startPreset.target.clone();
@@ -162,13 +175,48 @@ async function bootstrap() {
     });
   };
 
-  const pointers = new Map<number, { x: number; y: number; button: number }>();
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const pick3DStation = (clientX: number, clientY: number): StationHit | null => {
+    ndc.x = (clientX / window.innerWidth) * 2 - 1;
+    ndc.y = -(clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(ndc, camera);
+    const hits = raycaster.intersectObjects(diorama.interactiveTargets, true);
+    for (const h of hits) {
+      if (!h.object.visible) continue;
+      let cur: THREE.Object3D | null = h.object;
+      let hidden = false;
+      while (cur) {
+        if (!cur.visible) {
+          hidden = true;
+          break;
+        }
+        cur = cur.parent;
+      }
+      if (hidden) continue;
+      const hit = h.object.userData.stationHit as StationHit | undefined;
+      if (hit) return hit;
+    }
+    return null;
+  };
+
+  const pointers = new Map<
+    number,
+    { x: number; y: number; startX: number; startY: number; moved: number; button: number }
+  >();
   let lastPinchDist = 0;
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
+    pointers.set(e.pointerId, {
+      x: e.clientX,
+      y: e.clientY,
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: 0,
+      button: e.button,
+    });
     if (pointers.size === 2) {
       const [a, b] = Array.from(pointers.values());
       lastPinchDist = Math.hypot(a.x - b.x, a.y - b.y);
@@ -182,6 +230,7 @@ async function bootstrap() {
     const dy = e.clientY - prev.y;
     prev.x = e.clientX;
     prev.y = e.clientY;
+    prev.moved += Math.hypot(dx, dy);
 
     if (pointers.size === 2) {
       const [a, b] = Array.from(pointers.values());
@@ -192,6 +241,8 @@ async function bootstrap() {
       lastPinchDist = dist;
       return;
     }
+
+    if (prev.moved < 4) return;
 
     if (prev.button === 2 || e.shiftKey) {
       dstAz = THREE.MathUtils.clamp(dstAz - dx * 0.0045, -1.28, -0.18);
@@ -208,8 +259,18 @@ async function bootstrap() {
   });
 
   const endPtr = (e: PointerEvent) => {
+    const prev = pointers.get(e.pointerId);
     pointers.delete(e.pointerId);
     if (pointers.size < 2) lastPinchDist = 0;
+
+    // Clean short tap directly on a 3D station (Sink, Fridge, Wok, Pass, Table)!
+    if (prev && prev.button === 0 && prev.moved < 8) {
+      const hit = pick3DStation(e.clientX, e.clientY);
+      if (hit) {
+        simulation.handleStationHit(hit);
+        if (activeDrawerTab === 'customize') renderUpgradeShop();
+      }
+    }
   };
   canvas.addEventListener('pointerup', endPtr);
   canvas.addEventListener('pointercancel', endPtr);
@@ -282,13 +343,13 @@ async function bootstrap() {
   btnSfx.addEventListener('click', () => {
     sfx.muted = !sfx.muted;
     btnSfx.classList.toggle('active', !sfx.muted);
-    btnSfx.textContent = sfx.muted ? '🔇' : '🔊';
+    btnSfx.innerHTML = renderIcon(sfx.muted ? 'sound_off' : 'sound_on', 15);
   });
 
   btnPause.addEventListener('click', () => {
     paused = !paused;
     btnPause.classList.toggle('active', paused);
-    btnPause.textContent = paused ? '▶' : '⏸';
+    btnPause.innerHTML = renderIcon(paused ? 'play' : 'pause', 14);
   });
 
   btnQuality.addEventListener('click', () => {
@@ -318,6 +379,7 @@ async function bootstrap() {
   const openDrawer = (tab: 'dishes' | 'customize' | 'biz' | null) => {
     activeDrawerTab = tab;
     sideDrawer.classList.toggle('collapsed', tab === null);
+    document.body.classList.toggle('drawer-open', tab !== null);
     document.querySelectorAll<HTMLButtonElement>('.dock-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tab);
     });
@@ -345,7 +407,7 @@ async function bootstrap() {
   document.getElementById('btn-drawer-close')!.addEventListener('click', () => openDrawer(null));
 
   // =========================================================
-  // TAB 1: INTERACTIVE FUSION RECIPE LAB (Base x Twist x Method)
+  // TAB 1: INTERACTIVE FUSION RECIPE LAB (Optional Toggleable Twist!)
   // =========================================================
   let labBase: BaseKind = 'dumpling';
   let labTwist: TwistKind = 'cheese';
@@ -368,7 +430,7 @@ async function bootstrap() {
   const syncLabRecipe = (customRecipe?: RecipeDef) => {
     currentLabRecipe = customRecipe ?? evaluateFusionRecipe(labBase, labTwist, labMethod);
     dishViewer.setRecipe(currentLabRecipe);
-    dishNameZh.textContent = `${currentLabRecipe.icon} ${currentLabRecipe.name}`;
+    dishNameZh.innerHTML = `${renderIcon(currentLabRecipe.icon, 18)} ${currentLabRecipe.name}`;
     dishPriceTag.textContent = `$${currentLabRecipe.price}`;
     dishTradDots.textContent = makeDots(currentLabRecipe.tradScore);
     dishLocalDots.textContent = makeDots(currentLabRecipe.localScore);
@@ -396,7 +458,7 @@ async function bootstrap() {
     const btn = document.createElement('button');
     btn.className = 'seg-btn';
     btn.dataset.val = b.id;
-    btn.textContent = `${b.icon} ${b.label}`;
+    btn.innerHTML = `${renderIcon(b.icon, 15)} ${b.label}`;
     btn.addEventListener('click', () => {
       labBase = b.id;
       syncLabRecipe();
@@ -404,13 +466,14 @@ async function bootstrap() {
     labBaseEl.appendChild(btn);
   });
 
-  FUSION_TWISTS.forEach((t) => {
+  // Optional toggleable twists in Recipe Lab (click again to cancel to classic!)
+  FUSION_TWISTS.filter((t) => t.id !== 'classic').forEach((t) => {
     const btn = document.createElement('button');
     btn.className = 'seg-btn';
     btn.dataset.val = t.id;
-    btn.textContent = `${t.icon} ${t.label}`;
+    btn.innerHTML = `${renderIcon(t.icon, 15)} ${t.label}`;
     btn.addEventListener('click', () => {
-      labTwist = t.id;
+      labTwist = labTwist === t.id ? 'classic' : t.id;
       syncLabRecipe();
     });
     labTwistEl.appendChild(btn);
@@ -420,7 +483,7 @@ async function bootstrap() {
     const btn = document.createElement('button');
     btn.className = 'seg-btn';
     btn.dataset.val = m.id;
-    btn.textContent = `${m.icon} ${m.label}`;
+    btn.innerHTML = `${renderIcon(m.icon, 15)} ${m.label}`;
     btn.addEventListener('click', () => {
       labMethod = m.id;
       syncLabRecipe();
@@ -432,7 +495,7 @@ async function bootstrap() {
     const btn = document.createElement('button');
     btn.className = 'dish-card-btn';
     btn.dataset.dish = d.id;
-    btn.innerHTML = `<strong>${d.icon} ${d.name}</strong><span>$${d.price} · ${d.verdict}</span>`;
+    btn.innerHTML = `<strong>${renderIcon(d.icon, 14)} ${d.name}</strong><span>$${d.price} · ${d.verdict}</span>`;
     btn.addEventListener('click', () => {
       labBase = d.base;
       labTwist = d.twist;
@@ -456,7 +519,7 @@ async function bootstrap() {
   syncLabRecipe();
 
   // =========================================================
-  // TAB 2: REAL ECONOMY UPGRADE SHOP + DECOR
+  // TAB 2: REAL ECONOMY UPGRADE SHOP + AUTOMATION
   // =========================================================
   const shopCashLabel = document.getElementById('shop-cash-label')!;
   const shopUpgradeList = document.getElementById('shop-upgrade-list')!;
@@ -464,6 +527,7 @@ async function bootstrap() {
 
   interface UpgradeSpec {
     key: keyof typeof simulation.upgrades;
+    icon: IconKey;
     title: string;
     effect: string;
     cost: number;
@@ -473,6 +537,7 @@ async function bootstrap() {
   const UPGRADE_SPECS: UpgradeSpec[] = [
     {
       key: 'bistroChairs',
+      icon: 'chair',
       title: '胡桃木布艺椅',
       effect: '顾客小费 +15%',
       cost: 45,
@@ -480,6 +545,7 @@ async function bootstrap() {
     },
     {
       key: 'takeoutUpgraded',
+      icon: 'scooter',
       title: '外卖自取货架',
       effect: '外卖单价 +30% · 更耐心',
       cost: 55,
@@ -487,13 +553,15 @@ async function bootstrap() {
     },
     {
       key: 'teaDispenser',
-      title: '🍵 自动保温茶桶',
+      icon: 'tea',
+      title: '自动保温茶桶',
       effect: '耐心偏低自动续茶 · 解放双手',
       cost: 60,
       apply: () => {},
     },
     {
       key: 'kitchenUpgraded',
+      icon: 'wok',
       title: '三头猛火灶＋保温桥',
       effect: '双锅并行炒菜 · 更大锅气区',
       cost: 65,
@@ -501,20 +569,23 @@ async function bootstrap() {
     },
     {
       key: 'dishwasher',
-      title: '🫧 商用洗碗机',
+      icon: 'dish_auto',
+      title: '商用洗碗机',
       effect: '脏盘自动洗净 · 告别卡盘',
       cost: 70,
       apply: () => {},
     },
     {
       key: 'autoRestock',
-      title: '🤖 帮厨自动补货',
+      icon: 'bot_auto',
+      title: '帮厨自动补货',
       effect: '断货自动从冰箱补料',
       cost: 75,
       apply: () => {},
     },
     {
       key: 'expandedTables',
+      icon: 'shop',
       title: '扩建第 6 张餐桌',
       effect: '客容 +2 · 餐盘上限 +3',
       cost: 80,
@@ -522,11 +593,11 @@ async function bootstrap() {
         diorama.setExpansion(true);
         simulation.maxPlates = 9;
         simulation.cleanPlates += 3;
+        diorama.setPassCleanCount(simulation.cleanPlates);
       },
     },
   ];
 
-  // Start with takeout rack hidden until bought (or sandboxed)
   diorama.setTakeoutUpgrade(false);
 
   const renderUpgradeShop = () => {
@@ -539,7 +610,7 @@ async function bootstrap() {
       card.className = 'upgrade-card';
       card.innerHTML = `
         <div class="upgrade-info">
-          <strong>${u.title}</strong>
+          <strong>${renderIcon(u.icon, 15)} ${u.title}</strong>
           <span>${u.effect}</span>
         </div>
         <button class="upgrade-buy-btn ${owned ? 'owned' : ''}" ${owned || !canAfford ? 'disabled' : ''}>
@@ -602,7 +673,7 @@ async function bootstrap() {
     for (const r of simulation.activeMenu) {
       const row = document.createElement('div');
       row.className = 'menu-line';
-      row.innerHTML = `<span>${r.icon} ${r.name} <small style="opacity:.7">${getRecipeFormulaIcons(r)}</small>${r.isFusion ? ` <em>${r.verdict}</em>` : ''}</span><b>$${r.price}</b>`;
+      row.innerHTML = `<span>${renderIcon(r.icon, 15)} ${r.name} ${getRecipeFormulaIcons(r)}${r.isFusion ? ` <em>${r.verdict}</em>` : ''}</span><b>$${r.price}</b>`;
       activeMenuList.appendChild(row);
     }
   };
@@ -610,6 +681,7 @@ async function bootstrap() {
 
   // =========================================================
   // COMPACT TACTILE KITCHEN ASSEMBLY BAR (#kitchen-bar)
+  // Optional Toggleable Twist: Click to Add, Click Again to Cancel!
   // =========================================================
   let kbBase: BaseKind = 'kung_pao';
   let kbTwist: TwistKind = 'classic';
@@ -635,11 +707,6 @@ async function bootstrap() {
       b.classList.toggle('active', b.dataset.val === kbMethod);
     });
 
-    const bIcon = FUSION_BASES.find((x) => x.id === kbBase)?.icon ?? '🍗';
-    const tIcon = FUSION_TWISTS.find((x) => x.id === kbTwist)?.icon ?? '✨';
-    const mIcon = FUSION_METHODS.find((x) => x.id === kbMethod)?.icon ?? '🔥';
-    const formula = kbTwist === 'classic' ? `${bIcon}${mIcon}` : `${bIcon}+${tIcon}${mIcon}`;
-
     const st = simulation.getHudState();
     const selTicket =
       st.pendingTickets.find((t) => t.id === st.selectedTicketId) ?? st.pendingTickets[0] ?? null;
@@ -649,9 +716,24 @@ async function bootstrap() {
       selTicket.recipe.twist === kbTwist &&
       selTicket.recipe.method === kbMethod;
 
-    kbPreviewEl.textContent = isMatch ? `✓ ${formula}` : formula;
+    // Live interactive slot preview: shows [Base] + ([Twist ×]) + [Method]
+    const bHtml = renderIcon(kbBase, 15);
+    const mHtml = renderIcon(kbMethod, 15);
+    const checkHtml = isMatch ? renderIcon('check', 13) : '';
+    if (kbTwist === 'classic') {
+      kbPreviewEl.innerHTML = `${checkHtml}<span class="formula-icons">${bHtml}<span class="f-plus">+</span>${mHtml}</span>`;
+    } else {
+      kbPreviewEl.innerHTML = `${checkHtml}<span class="formula-icons">${bHtml}<span class="f-plus">+</span><button type="button" class="kb-twist-clear" title="点击取消加料">${renderIcon(kbTwist, 14)}<span>×</span></button><span class="f-plus">+</span>${mHtml}</span>`;
+      const clr = kbPreviewEl.querySelector<HTMLButtonElement>('.kb-twist-clear');
+      clr?.addEventListener('click', () => {
+        kbTwist = 'classic';
+        sfx.ingredientPlop(0);
+        refreshAssemblySelection();
+      });
+    }
     kbPreviewEl.classList.toggle('match', isMatch);
     btnFireWok.disabled = st.pendingTickets.length === 0 || st.freeWoks === 0;
+    btnFireWok.classList.toggle('matched', isMatch);
   };
 
   FUSION_BASES.forEach((b, idx) => {
@@ -659,9 +741,8 @@ async function bootstrap() {
     btn.className = 'kb-btn';
     btn.dataset.val = b.id;
     btn.title = `${b.label}（主料）`;
-    const tag = document.createElement('span');
-    tag.className = 'stock-tag';
-    btn.append(document.createTextNode(b.icon), tag);
+    btn.innerHTML = `${renderIcon(b.icon, 20)}<span class="stock-tag"></span>`;
+    const tag = btn.querySelector('.stock-tag') as HTMLSpanElement;
     btn.addEventListener('click', () => {
       kbBase = b.id;
       sfx.ingredientPlop(idx);
@@ -671,26 +752,22 @@ async function bootstrap() {
     kbStockButtons.push({ btn, tag, stockKey: getBaseStockKey(b.id) });
   });
 
-  FUSION_TWISTS.forEach((t, idx) => {
+  // 5 Optional Twists ONLY — clicking an active twist toggles it OFF back to 'classic'!
+  FUSION_TWISTS.filter((t) => t.id !== 'classic').forEach((t, idx) => {
     const btn = document.createElement('button');
     btn.className = 'kb-btn';
     btn.dataset.val = t.id;
-    btn.title = `${t.label}（配料）`;
-    const sk = getTwistStockKey(t.id);
-    if (sk) {
-      const tag = document.createElement('span');
-      tag.className = 'stock-tag';
-      btn.append(document.createTextNode(t.icon), tag);
-      kbStockButtons.push({ btn, tag, stockKey: sk });
-    } else {
-      btn.textContent = t.icon;
-    }
+    btn.title = `${t.label}（可选加料，再点一次取消）`;
+    btn.innerHTML = `${renderIcon(t.icon, 20)}<span class="stock-tag"></span>`;
+    const tag = btn.querySelector('.stock-tag') as HTMLSpanElement;
+    const sk = getTwistStockKey(t.id)!;
     btn.addEventListener('click', () => {
-      kbTwist = t.id;
-      sfx.ingredientPlop(idx + 2);
+      kbTwist = kbTwist === t.id ? 'classic' : t.id;
+      sfx.ingredientPlop(kbTwist === 'classic' ? 0 : idx + 2);
       refreshAssemblySelection();
     });
     kbTwistEl.appendChild(btn);
+    kbStockButtons.push({ btn, tag, stockKey: sk });
   });
 
   FUSION_METHODS.forEach((m, idx) => {
@@ -698,7 +775,7 @@ async function bootstrap() {
     btn.className = 'kb-btn';
     btn.dataset.val = m.id;
     btn.title = `${m.label}（火候）`;
-    btn.textContent = m.icon;
+    btn.innerHTML = renderIcon(m.icon, 20);
     btn.addEventListener('click', () => {
       kbMethod = m.id;
       sfx.ingredientPlop(idx + 4);
@@ -711,6 +788,8 @@ async function bootstrap() {
     const st = simulation.getHudState();
     const res = simulation.cookAssembledDish(st.selectedTicketId, kbBase, kbTwist, kbMethod);
     if (res.ok) {
+      // Auto-clear optional twist after firing so the next 2-item classic dish is clean!
+      kbTwist = 'classic';
       refreshAssemblySelection();
       if (activeDrawerTab === 'customize') renderUpgradeShop();
     }
@@ -746,10 +825,10 @@ async function bootstrap() {
     const st = simulation.getHudState();
     prepTitle.textContent = st.prepPhase ? `第 ${st.day} 天 · 开市备货` : `第 ${st.day} 天 · 行情与补货`;
     prepCash.textContent = `$${st.cash}`;
-    prepMktIcon.textContent = st.market.icon;
+    prepMktIcon.innerHTML = renderIcon(st.market.icon, 20);
     prepMktText.textContent = st.market.badge;
     btnPrepClose.style.display = st.prepPhase ? 'none' : '';
-    btnLaunchDay.textContent = st.prepPhase ? `▶ 开启第 ${st.day} 天营业` : '✓ 返回店面继续营业';
+    btnLaunchDay.textContent = st.prepPhase ? `开启第 ${st.day} 天营业` : '返回店面继续营业';
 
     prepStockList.innerHTML = '';
     for (const s of STOCK_CATALOG) {
@@ -760,7 +839,7 @@ async function bootstrap() {
       row.className = 'prep-stock-row';
       row.innerHTML = `
         <div class="prep-stock-meta">
-          <span>${s.icon} <b>${s.label}</b></span>
+          <span class="stat-pill">${renderIcon(s.icon, 16)} <b>${s.label}</b></span>
           <span class="${isSale ? 'prep-sale-tag' : ''}">${isSale ? `5折 $${unit}` : `$${unit}/份`}</span>
         </div>
         <div class="prep-qty-ctrl">
@@ -781,7 +860,6 @@ async function bootstrap() {
       prepStockList.appendChild(row);
     }
 
-    // Menu curation chips (starter + unlocked/custom dishes)
     const poolMap = new Map<string, RecipeDef>();
     DISH_CATALOG.forEach((r) => poolMap.set(r.id, r));
     simulation.activeMenu.forEach((r) => poolMap.set(r.id, r));
@@ -790,7 +868,7 @@ async function bootstrap() {
       const onMenu = simulation.activeMenu.some((m) => m.id === r.id);
       const chip = document.createElement('button');
       chip.className = `prep-menu-chip${onMenu ? ' active' : ''}`;
-      chip.textContent = `${r.icon} ${r.name} $${r.price}`;
+      chip.innerHTML = `${renderIcon(r.icon, 14)} ${r.name} $${r.price}`;
       chip.addEventListener('click', () => {
         simulation.toggleRecipeOnMenu(r);
         renderPrepModal();
@@ -843,7 +921,7 @@ async function bootstrap() {
   if (params.get('clean') === '1') setCleanMode(true);
 
   // =========================================================
-  // INTERACTIVE SPATIAL ACTION BADGES + FLOATING POPUPS
+  // INTERACTIVE SPATIAL ACTION BADGES + 2D ANTI-OVERLAP + POPUPS
   // =========================================================
   const bubbleEls = new Map<
     string,
@@ -862,6 +940,21 @@ async function bootstrap() {
     const seen = new Set<string>();
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const isCompact = w <= 860;
+    const safeTop = isCompact ? 82 : 96;
+    const safeBottom = isCompact ? h - 118 : h - 108;
+    const safeLeft = isCompact ? 62 : 78;
+    const safeRight = activeDrawerTab !== null && w > 900 ? w - 375 : w - (isCompact ? 62 : 78);
+
+    interface PlacedBubble {
+      id: string;
+      el: HTMLDivElement;
+      x: number;
+      y: number;
+      bw: number;
+      bh: number;
+    }
+    const placed: PlacedBubble[] = [];
 
     for (const item of data) {
       seen.add(item.id);
@@ -896,17 +989,6 @@ async function bootstrap() {
       entry.secondaryAction = item.secondaryAction?.action;
       const el = entry.el;
 
-      projVec.copy(item.worldPos).project(camera);
-      if (projVec.z > 1 || projVec.z < -1) {
-        el.style.opacity = '0';
-        continue;
-      }
-      const sx = (projVec.x * 0.5 + 0.5) * w;
-      const sy = (-projVec.y * 0.5 + 0.5) * h;
-      el.style.left = `${sx.toFixed(1)}px`;
-      el.style.top = `${sy.toFixed(1)}px`;
-      el.style.opacity = '1';
-
       const clickableCls = item.action || item.secondaryAction ? ' clickable' : '';
       const moodCls = item.mood && item.mood !== 'normal' ? ` mood-${item.mood}` : '';
       const nextCls = `spatial-bubble${clickableCls}${moodCls}`;
@@ -925,14 +1007,68 @@ async function bootstrap() {
         }
       }
 
-      const teaHtml = item.secondaryAction
-        ? `<button type="button" class="sb-tea-btn">${item.secondaryAction.label}</button>`
+      const subHtml = item.subtext
+        ? `<span class="sb-sub">${item.subIcon ? renderIcon(item.subIcon, 11) : ''}${item.subtext}</span>`
         : '';
-      const html = `<div class="sb-row"><span>${item.icon}</span><span>${item.text}</span>${item.subtext ? `<span class="sb-sub">${item.subtext}</span>` : ''}${teaHtml}</div>${barHtml}`;
+      const teaHtml = item.secondaryAction
+        ? `<button type="button" class="sb-tea-btn">${renderIcon(item.secondaryAction.icon, 12)}${item.secondaryAction.label}</button>`
+        : '';
+      const contentHtml = item.textHtml ?? `<span>${item.text}</span>`;
+      const html = `<div class="sb-row">${renderIcon(item.icon, 15)}${contentHtml}${subHtml}${teaHtml}</div>${barHtml}`;
       if (entry.lastHtml !== html) {
         el.innerHTML = html;
         entry.lastHtml = html;
       }
+
+      projVec.copy(item.worldPos).project(camera);
+      if (projVec.z > 1 || projVec.z < -1) {
+        el.style.opacity = '0';
+        continue;
+      }
+      const sx = THREE.MathUtils.clamp((projVec.x * 0.5 + 0.5) * w, safeLeft, Math.max(safeLeft, safeRight));
+      const sy = THREE.MathUtils.clamp((-projVec.y * 0.5 + 0.5) * h, safeTop, Math.max(safeTop, safeBottom));
+      const bw = Math.max(76, el.offsetWidth || 104);
+      const bh = Math.max(28, el.offsetHeight || 36);
+      placed.push({ id: item.id, el, x: sx, y: sy, bw, bh });
+    }
+
+    // 4 fast iterations of 2D pairwise repulsion so spatial bubbles NEVER overlap!
+    const padX = 8;
+    const padY = 6;
+    for (let iter = 0; iter < 4; iter++) {
+      for (let i = 0; i < placed.length; i++) {
+        for (let j = i + 1; j < placed.length; j++) {
+          const a = placed[i];
+          const b = placed[j];
+          const minDx = (a.bw + b.bw) * 0.5 + padX;
+          const minDy = (a.bh + b.bh) * 0.5 + padY;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          if (Math.abs(dx) < minDx && Math.abs(dy) < minDy) {
+            const ox = minDx - Math.abs(dx);
+            const oy = minDy - Math.abs(dy);
+            if (oy <= ox) {
+              const shift = oy * 0.52 * (dy >= 0 ? 1 : -1);
+              a.y -= shift;
+              b.y += shift;
+            } else {
+              const shift = ox * 0.52 * (dx >= 0 ? 1 : -1);
+              a.x -= shift;
+              b.x += shift;
+            }
+          }
+        }
+      }
+      for (const p of placed) {
+        p.x = THREE.MathUtils.clamp(p.x, safeLeft, Math.max(safeLeft, safeRight));
+        p.y = THREE.MathUtils.clamp(p.y, safeTop, Math.max(safeTop, safeBottom));
+      }
+    }
+
+    for (const p of placed) {
+      p.el.style.left = `${p.x.toFixed(1)}px`;
+      p.el.style.top = `${p.y.toFixed(1)}px`;
+      p.el.style.opacity = '1';
     }
 
     for (const [id, entry] of bubbleEls.entries()) {
@@ -942,7 +1078,7 @@ async function bootstrap() {
       }
     }
 
-    // Floating +$ / Wok-Hei popups
+    // Floating +$ / Wok-Hei popups (with original icons!)
     const pops = simulation.getPopups();
     const seenPops = new Set<string>();
     for (const p of pops) {
@@ -951,7 +1087,7 @@ async function bootstrap() {
       if (!el) {
         el = document.createElement('div');
         el.className = `float-popup pop-${p.color}`;
-        el.textContent = p.text;
+        el.innerHTML = `${p.icon ? renderIcon(p.icon, 14) : ''}<span>${p.text}</span>`;
         spatialLayer.appendChild(el);
         popupEls.set(p.id, el);
       }
@@ -992,6 +1128,7 @@ async function bootstrap() {
 
   let lastTicketSig = '';
   let lastStockSig = '';
+  let lastMarketId = '';
 
   const syncHudReadout = () => {
     const st = simulation.getHudState();
@@ -1004,16 +1141,18 @@ async function bootstrap() {
     hudPlates.textContent = `${st.cleanPlates}/${st.maxPlates}`;
     hudPlatesWrap.classList.toggle('plates-low', st.cleanPlates <= 1);
     hudServed.textContent = `${st.servedToday}`;
-    hudMarketIcon.textContent = st.market.icon;
-    hudMarketText.textContent = st.market.badge;
+    if (st.market.id !== lastMarketId) {
+      lastMarketId = st.market.id;
+      hudMarketIcon.innerHTML = renderIcon(st.market.icon, 14);
+      hudMarketText.textContent = st.market.badge;
+    }
     bizServed.textContent = `${st.servedToday}`;
     bizWokHei.textContent = `${st.wokHeiToday}`;
     bizQueue.textContent = `${st.pendingTickets.length} / ${st.passCount}`;
 
-    // Sync pending ticket tabs only when changed
     const ticketSig =
       `${st.selectedTicketId ?? ''}|${st.freeWoks}|` +
-      st.pendingTickets.map((t) => `${t.id}:${t.label}:${t.formulaIcons}`).join(',');
+      st.pendingTickets.map((t) => `${t.id}:${t.label}:${t.recipe.id}`).join(',');
     if (ticketSig !== lastTicketSig) {
       lastTicketSig = ticketSig;
       kbTicketsEl.innerHTML = '';
@@ -1026,7 +1165,7 @@ async function bootstrap() {
         for (const t of st.pendingTickets) {
           const btn = document.createElement('button');
           btn.className = `kb-ticket${t.id === st.selectedTicketId ? ' active' : ''}`;
-          btn.textContent = `${t.label} ${t.formulaIcons}`;
+          btn.innerHTML = `<span>${t.label}</span>${renderFormulaHtml(t.recipe.base, t.recipe.twist, t.recipe.method, 14)}`;
           btn.addEventListener('click', () => {
             simulation.handleAction({ kind: 'select_ticket', ticketId: t.id });
             refreshAssemblySelection();
@@ -1037,7 +1176,6 @@ async function bootstrap() {
       refreshAssemblySelection();
     }
 
-    // Sync live ingredient stock badges on assembly buttons only when changed
     const stockSig = STOCK_CATALOG.map((s) => `${s.key}:${st.stock[s.key]}`).join(',');
     if (stockSig !== lastStockSig) {
       lastStockSig = stockSig;
@@ -1064,7 +1202,7 @@ async function bootstrap() {
       document.getElementById('rcpt-cash')!.textContent = `$${s.cashAfter}`;
       document.getElementById('rcpt-trad')!.textContent = `${s.tradRep}`;
       document.getElementById('rcpt-local')!.textContent = `${s.localRep}`;
-      document.getElementById('btn-next-day')!.textContent = `📦 第 ${s.day + 1} 天进货准备 →`;
+      document.getElementById('btn-next-day')!.textContent = `第 ${s.day + 1} 天进货准备 →`;
       dayModal.classList.remove('hidden');
     }
   };
@@ -1144,10 +1282,12 @@ async function bootstrap() {
       kbTwist = twist;
       kbMethod = method;
       const res = simulation.cookAssembledDish(ticketId, base, twist, method);
+      if (res.ok) kbTwist = 'classic';
       refreshAssemblySelection();
       renderFrame(0.016);
       return res;
     },
+    getAssemblyState: () => ({ base: kbBase, twist: kbTwist, method: kbMethod }),
     getHudState: () => simulation.getHudState(),
     getBubbleSnapshot: () =>
       simulation.getSpatialBubbles().map((b) => ({

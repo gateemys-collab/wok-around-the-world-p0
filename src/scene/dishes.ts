@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AssetBank } from './assets';
+import { renderIcon, type IconKey } from '../ui/icons';
 
 export type DishId = string;
 export type ContainerType = 'plate' | 'bowl' | 'slate' | 'bamboo';
@@ -12,17 +13,17 @@ export type StockKey = 'dough' | 'protein' | 'rice' | 'dairy' | 'exotic';
 
 export interface StockItemDef {
   key: StockKey;
-  icon: string;
+  icon: IconKey;
   label: string;
   unitCost: number;
 }
 
 export const STOCK_CATALOG: StockItemDef[] = [
-  { key: 'dough', icon: '🥟', label: '面点饺皮', unitCost: 2 },
-  { key: 'protein', icon: '🍗', label: '鸡肉豆腐', unitCost: 3 },
-  { key: 'rice', icon: '🍚', label: '香米鸡蛋', unitCost: 2 },
-  { key: 'dairy', icon: '🧀', label: '芝士冰球', unitCost: 3 },
-  { key: 'exotic', icon: '🍍', label: '菠萝黑巧培根', unitCost: 3 },
+  { key: 'dough', icon: 'dumpling', label: '面点饺皮', unitCost: 2 },
+  { key: 'protein', icon: 'kung_pao', label: '鸡肉豆腐', unitCost: 3 },
+  { key: 'rice', icon: 'rice', label: '香米鸡蛋', unitCost: 2 },
+  { key: 'dairy', icon: 'cheese', label: '芝士冰球', unitCost: 3 },
+  { key: 'exotic', icon: 'pineapple', label: '菠萝黑巧培根', unitCost: 3 },
 ];
 
 export function getBaseStockKey(base: BaseKind): StockKey {
@@ -39,7 +40,7 @@ export function getTwistStockKey(twist: TwistKind): StockKey | null {
 
 export interface MarketEvent {
   id: string;
-  icon: string;
+  icon: IconKey;
   badge: string;          // Short 6-10 char HUD chip
   saleStock?: StockKey;   // 50% off during pre-shift prep!
   boostTakeout?: boolean; // Rainy NYC day: faster & +$4 takeout orders!
@@ -49,17 +50,17 @@ export interface MarketEvent {
 }
 
 export const MARKET_EVENTS: MarketEvent[] = [
-  { id: 'cheese_sale', icon: '🧀', badge: '芝士半价 · 融合热卖', saleStock: 'dairy', boostFusion: true },
-  { id: 'rainy_nyc', icon: '🌧️', badge: '雨天外卖单翻倍 +$4', saleStock: 'dough', boostTakeout: true },
-  { id: 'spicy_fri', icon: '🌶️', badge: '热辣夜宵 · 辣菜小费+35%', saleStock: 'protein', boostSpicyTip: true },
-  { id: 'fruit_sale', icon: '🍍', badge: '超市菠萝特价 · 融合+$3', saleStock: 'exotic', boostFusion: true },
-  { id: 'chinatown_day', icon: '🏮', badge: '老乡聚餐 · 传统口碑×2', saleStock: 'rice', boostTrad: true },
+  { id: 'cheese_sale', icon: 'cheese', badge: '芝士半价 · 融合热卖', saleStock: 'dairy', boostFusion: true },
+  { id: 'rainy_nyc', icon: 'rain', badge: '雨天外卖单翻倍 +$4', saleStock: 'dough', boostTakeout: true },
+  { id: 'spicy_fri', icon: 'mapo', badge: '热辣夜宵 · 辣菜小费+35%', saleStock: 'protein', boostSpicyTip: true },
+  { id: 'fruit_sale', icon: 'pineapple', badge: '超市菠萝特价 · 融合+$3', saleStock: 'exotic', boostFusion: true },
+  { id: 'chinatown_day', icon: 'lantern', badge: '老乡聚餐 · 传统口碑×2', saleStock: 'rice', boostTrad: true },
 ];
 
 export interface RecipeDef {
   id: string;
   name: string;
-  icon: string;
+  icon: IconKey;
   price: number;
   base: BaseKind;
   twist: TwistKind;
@@ -75,42 +76,54 @@ export interface RecipeDef {
   shortYum: string;   // 2-5字吃完反应
 }
 
-export const FUSION_BASES: Array<{ id: BaseKind; label: string; icon: string }> = [
-  { id: 'dumpling', label: '饺子', icon: '🥟' },
-  { id: 'mapo', label: '麻婆豆腐', icon: '🌶️' },
-  { id: 'kung_pao', label: '宫保鸡丁', icon: '🍗' },
-  { id: 'rice', label: '蛋炒饭', icon: '🍚' },
-  { id: 'bao', label: '小笼包', icon: '🥢' },
-  { id: 'mantou', label: '馒头', icon: '🥖' },
+export const FUSION_BASES: Array<{ id: BaseKind; label: string; icon: IconKey }> = [
+  { id: 'dumpling', label: '饺子', icon: 'dumpling' },
+  { id: 'mapo', label: '麻婆豆腐', icon: 'mapo' },
+  { id: 'kung_pao', label: '宫保鸡丁', icon: 'kung_pao' },
+  { id: 'rice', label: '蛋炒饭', icon: 'rice' },
+  { id: 'bao', label: '小笼包', icon: 'bao' },
+  { id: 'mantou', label: '馒头', icon: 'mantou' },
 ];
 
-export const FUSION_TWISTS: Array<{ id: TwistKind; label: string; icon: string }> = [
-  { id: 'classic', label: '本味', icon: '✨' },
-  { id: 'cheese', label: '车打芝士', icon: '🧀' },
-  { id: 'pineapple', label: '煎菠萝', icon: '🍍' },
-  { id: 'choco', label: '黑巧流心', icon: '🍫' },
-  { id: 'icecream', label: '香草冰球', icon: '🍨' },
-  { id: 'bacon', label: '枫糖培根', icon: '🥓' },
+export const FUSION_TWISTS: Array<{ id: TwistKind; label: string; icon: IconKey }> = [
+  { id: 'classic', label: '本味', icon: 'plate' },
+  { id: 'cheese', label: '车打芝士', icon: 'cheese' },
+  { id: 'pineapple', label: '煎菠萝', icon: 'pineapple' },
+  { id: 'choco', label: '黑巧流心', icon: 'choco' },
+  { id: 'icecream', label: '香草冰球', icon: 'icecream' },
+  { id: 'bacon', label: '枫糖培根', icon: 'bacon' },
 ];
 
-export const FUSION_METHODS: Array<{ id: MethodKind; label: string; icon: string }> = [
-  { id: 'wok', label: '猛火炒', icon: '🔥' },
-  { id: 'fry', label: '脆油炸', icon: '🍳' },
-  { id: 'steam', label: '竹笼蒸', icon: '♨️' },
+export const FUSION_METHODS: Array<{ id: MethodKind; label: string; icon: IconKey }> = [
+  { id: 'wok', label: '猛火炒', icon: 'wok' },
+  { id: 'fry', label: '脆油炸', icon: 'fry' },
+  { id: 'steam', label: '竹笼蒸', icon: 'steam' },
 ];
 
 export function getRecipeFormulaIcons(r: RecipeDef): string {
-  const b = FUSION_BASES.find((x) => x.id === r.base)?.icon ?? '🍽️';
-  const t = FUSION_TWISTS.find((x) => x.id === r.twist)?.icon ?? '✨';
-  const m = FUSION_METHODS.find((x) => x.id === r.method)?.icon ?? '🔥';
-  return r.twist === 'classic' ? `${b}${m}` : `${b}+${t}${m}`;
+  return renderFormulaHtml(r.base, r.twist, r.method, 15);
+}
+
+export function renderFormulaHtml(
+  base: BaseKind,
+  twist: TwistKind,
+  method: MethodKind,
+  size = 15
+): string {
+  const bIcon = renderIcon(base, size);
+  const mIcon = renderIcon(method, size);
+  if (twist === 'classic') {
+    return `<span class="formula-icons">${bIcon}<span class="f-plus">+</span>${mIcon}</span>`;
+  }
+  const tIcon = renderIcon(twist, size);
+  return `<span class="formula-icons">${bIcon}<span class="f-plus">+</span>${tIcon}<span class="f-plus">+</span>${mIcon}</span>`;
 }
 
 export const STARTER_RECIPES: RecipeDef[] = [
   {
     id: 'kung_pao',
     name: '宫保鸡丁',
-    icon: '🍗',
+    icon: 'kung_pao',
     price: 16,
     base: 'kung_pao',
     twist: 'classic',
@@ -127,7 +140,7 @@ export const STARTER_RECIPES: RecipeDef[] = [
   {
     id: 'mapo_tofu',
     name: '麻婆豆腐',
-    icon: '🌶️',
+    icon: 'mapo',
     price: 14,
     base: 'mapo',
     twist: 'classic',
@@ -144,7 +157,7 @@ export const STARTER_RECIPES: RecipeDef[] = [
   {
     id: 'egg_fried_rice',
     name: '蛋炒饭',
-    icon: '🍚',
+    icon: 'rice',
     price: 12,
     base: 'rice',
     twist: 'classic',
@@ -161,7 +174,7 @@ export const STARTER_RECIPES: RecipeDef[] = [
   {
     id: 'boiled_dumplings',
     name: '鲜肉水饺',
-    icon: '🥟',
+    icon: 'dumpling',
     price: 13,
     base: 'dumpling',
     twist: 'classic',
@@ -178,7 +191,7 @@ export const STARTER_RECIPES: RecipeDef[] = [
   {
     id: 'cheese_fried_dumplings',
     name: '芝士脆饺',
-    icon: '🧀',
+    icon: 'cheese',
     price: 17,
     base: 'dumpling',
     twist: 'cheese',
@@ -195,7 +208,7 @@ export const STARTER_RECIPES: RecipeDef[] = [
   {
     id: 'pineapple_mapo_tofu',
     name: '菠萝麻婆',
-    icon: '🍍',
+    icon: 'pineapple',
     price: 18,
     base: 'mapo',
     twist: 'pineapple',

@@ -105,19 +105,27 @@ def run():
         snap('01-day-overview.jpg')
 
         # Deep Interactive Gameplay Loop Verification:
-        # pour_tea -> take_order -> cookAssembledDish (exact match!) -> golden wok_interact -> serve_pass -> checkout -> wash_sink -> restock_fridge -> prep modal stock!
+        # Twist toggle-on & toggle-off (2-item vs 3-item recipes!) + pour_tea -> take_order -> cookAssembledDish -> golden wok_interact -> serve_pass -> checkout -> wash_sink!
+        page.click('#kb-twist button[data-val="pineapple"]')
+        twist_after_add = page.evaluate("() => window.__WOK_P0__.getAssemblyState().twist")
+        page.click('#kb-twist button[data-val="pineapple"]')
+        twist_after_cancel = page.evaluate("() => window.__WOK_P0__.getAssemblyState().twist")
+        page.click('#kb-twist button[data-val="cheese"]')
+        page.click('#kb-preview .kb-twist-clear')
+        twist_after_chip_clear = page.evaluate("() => window.__WOK_P0__.getAssemblyState().twist")
+
         gameplay_check = page.evaluate("""() => {
             const before = window.__WOK_P0__.getHudState();
             const proteinBefore = before.stock.protein;
-            // 1) Pour hot Oolong tea for Table 3 (Mei) to boost patience
+            // 1) Pour hot Oolong tea for Table 3 (Mei) -> places 3D celadon teapot + tea steam!
             const pouredTea = window.__WOK_P0__.handleAction({ kind: 'pour_tea', tableIndex: 3 });
             // 2) Take order from Table 3 (Mei) -> adds 2nd pending ticket
             const tookOrder = window.__WOK_P0__.handleAction({ kind: 'take_order', tableIndex: 3 });
             const afterOrder = window.__WOK_P0__.getHudState();
-            // 3) Assemble & fire matching dish [🍗🔥] for Table 2's starter ticket!
+            // 3) Assemble & fire matching 2-item dish [kung_pao + wok] for Table 2's starter ticket!
             const tkt0 = before.pendingTickets[0];
             const cookRes = window.__WOK_P0__.cookAssembledDish(tkt0 ? tkt0.id : null, 'kung_pao', 'classic', 'wok');
-            // 4) Step wok 0 into golden sweet spot (~0.70) and nail Wok-Hei!
+            // 4) Step wok 0 into golden sweet spot (~0.72) and nail Wok-Hei!
             window.__WOK_P0__.stepSim(60, 0.05);
             const wokHit = window.__WOK_P0__.handleAction({ kind: 'wok_interact', wokIndex: 0 });
             const afterWok = window.__WOK_P0__.getHudState();
@@ -129,11 +137,9 @@ def run():
             window.__WOK_P0__.stepSim(110, 0.05);
             const checkedOut = window.__WOK_P0__.handleAction({ kind: 'checkout', tableIndex: 0 });
             const beforeWash = window.__WOK_P0__.getHudState();
-            // 7) Wash dirty plates at 3D Double-Basin Sink!
+            // 7) Wash dirty plates at 3D Double-Basin Sink (triggers live faucet stream + soap suds!)
             const washed = window.__WOK_P0__.handleAction({ kind: 'wash_sink' });
             const afterWash = window.__WOK_P0__.getHudState();
-            // 8) Emergency restock at 3D Stainless Fridge!
-            const restocked = window.__WOK_P0__.handleAction({ kind: 'restock_fridge' });
             const finalState = window.__WOK_P0__.getHudState();
             return {
                 pouredTea,
@@ -150,19 +156,23 @@ def run():
                 washed,
                 cleanBeforeWash: beforeWash.cleanPlates,
                 cleanAfterWash: afterWash.cleanPlates,
-                restocked,
                 cashBefore: before.cash,
                 cashAfter: finalState.cash,
                 servedToday: finalState.servedToday,
             };
         }""")
+        gameplay_check['twistToggleCheck'] = {
+            'afterAdd': twist_after_add,
+            'afterSecondClick': twist_after_cancel,
+            'afterPreviewClearChip': twist_after_chip_clear,
+        }
         print(f'Gameplay verification: {json.dumps(gameplay_check, ensure_ascii=False)}', flush=True)
 
-        # 2. Night Overview (mid-shift with live Kitchen Assembly Bar & earned cash!)
+        # 2. Night Overview (mid-shift with live Kitchen Assembly Bar, 3D teapot & earned cash!)
         page.evaluate("() => { window.__WOK_P0__.setTimeMode('night'); window.__WOK_P0__.setPreset('overview'); }")
         snap('02-night-overview.jpg')
 
-        # 3. Kitchen Close-up (Day — showing interactive 3D Fridge + Sink + Wok Range + Chef Zhang!)
+        # 3. Kitchen Close-up (Day — live wok food tossing + running faucet suds!)
         page.evaluate("""() => {
             window.__WOK_P0__.setTimeMode('day');
             window.__WOK_P0__.setPreset('kitchen');
@@ -170,7 +180,7 @@ def run():
             if (st.pendingTickets.length > 0) {
                 const t = st.pendingTickets[0];
                 window.__WOK_P0__.cookAssembledDish(t.id, t.recipe.base, t.recipe.twist, t.recipe.method);
-                window.__WOK_P0__.stepSim(30, 0.05);
+                window.__WOK_P0__.stepSim(22, 0.05);
             }
         }""")
         snap('03-kitchen-closeup.jpg')
