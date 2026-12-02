@@ -100,35 +100,82 @@ def run():
             page.screenshot(path=out, type='jpeg', quality=90, animations='disabled', timeout=60000)
             print(f'Captured {filename}', flush=True)
 
-        # 1. Day Overview (Live playable shift with clickable order / wok timing badges!)
+        # 1. Day Overview (Live playable shift with Kitchen Assembly Bar, Sink, Table 3 order & Market chip!)
         page.evaluate("() => { window.__WOK_P0__.setTimeMode('day'); window.__WOK_P0__.setPreset('overview'); window.__WOK_P0__.openDrawer(null); }")
         snap('01-day-overview.jpg')
 
-        # Interactive Gameplay Loop Verification: take order -> hit golden wok-hei -> serve -> checkout!
+        # Deep Interactive Gameplay Loop Verification:
+        # pour_tea -> take_order -> cookAssembledDish (exact match!) -> golden wok_interact -> serve_pass -> checkout -> wash_sink -> restock_fridge -> prep modal stock!
         gameplay_check = page.evaluate("""() => {
             const before = window.__WOK_P0__.getHudState();
-            // 1) Take order from Table 2 (David)
-            const tookOrder = window.__WOK_P0__.handleAction({ kind: 'take_order', tableIndex: 2 });
-            // 2) Step wok 0 into golden sweet spot (~0.70) and nail Wok-Hei!
-            window.__WOK_P0__.stepSim(34, 0.05);
+            const proteinBefore = before.stock.protein;
+            // 1) Pour hot Oolong tea for Table 3 (Mei) to boost patience
+            const pouredTea = window.__WOK_P0__.handleAction({ kind: 'pour_tea', tableIndex: 3 });
+            // 2) Take order from Table 3 (Mei) -> adds 2nd pending ticket
+            const tookOrder = window.__WOK_P0__.handleAction({ kind: 'take_order', tableIndex: 3 });
+            const afterOrder = window.__WOK_P0__.getHudState();
+            // 3) Assemble & fire matching dish [🍗🔥] for Table 2's starter ticket!
+            const tkt0 = before.pendingTickets[0];
+            const cookRes = window.__WOK_P0__.cookAssembledDish(tkt0 ? tkt0.id : null, 'kung_pao', 'classic', 'wok');
+            // 4) Step wok 0 into golden sweet spot (~0.70) and nail Wok-Hei!
+            window.__WOK_P0__.stepSim(60, 0.05);
             const wokHit = window.__WOK_P0__.handleAction({ kind: 'wok_interact', wokIndex: 0 });
-            // 3) Step Table 0 (Chloe) to finish eating -> checkout & collect cash!
-            window.__WOK_P0__.stepSim(130, 0.05);
+            const afterWok = window.__WOK_P0__.getHudState();
+            // 5) Serve dish from pass!
+            const bubbles = window.__WOK_P0__.getBubbleSnapshot();
+            const passBubble = bubbles.find(b => b.action && b.action.kind === 'serve_pass');
+            const servedPass = passBubble ? window.__WOK_P0__.handleAction(passBubble.action) : false;
+            // 6) Step Table 0 (Chloe) to finish eating -> checkout & collect cash + dirty plate!
+            window.__WOK_P0__.stepSim(110, 0.05);
             const checkedOut = window.__WOK_P0__.handleAction({ kind: 'checkout', tableIndex: 0 });
-            const after = window.__WOK_P0__.getHudState();
-            return { tookOrder, wokHit, checkedOut, cashBefore: before.cash, cashAfter: after.cash, servedAfter: after.servedToday, passCount: after.passCount };
+            const beforeWash = window.__WOK_P0__.getHudState();
+            // 7) Wash dirty plates at 3D Double-Basin Sink!
+            const washed = window.__WOK_P0__.handleAction({ kind: 'wash_sink' });
+            const afterWash = window.__WOK_P0__.getHudState();
+            // 8) Emergency restock at 3D Stainless Fridge!
+            const restocked = window.__WOK_P0__.handleAction({ kind: 'restock_fridge' });
+            const finalState = window.__WOK_P0__.getHudState();
+            return {
+                pouredTea,
+                tookOrder,
+                ticketsAfterTake: afterOrder.pendingTickets.length,
+                cookRes,
+                proteinBefore,
+                proteinAfterCook: afterWok.stock.protein,
+                wokHit,
+                wokHeiToday: finalState.wokHeiToday,
+                servedPass,
+                checkedOut,
+                dirtyBeforeWash: beforeWash.dirtyPlates,
+                washed,
+                cleanBeforeWash: beforeWash.cleanPlates,
+                cleanAfterWash: afterWash.cleanPlates,
+                restocked,
+                cashBefore: before.cash,
+                cashAfter: finalState.cash,
+                servedToday: finalState.servedToday,
+            };
         }""")
-        print(f'Gameplay verification: {gameplay_check}', flush=True)
+        print(f'Gameplay verification: {json.dumps(gameplay_check, ensure_ascii=False)}', flush=True)
 
-        # 2. Night Overview (mid-shift with live pass badge & earned cash!)
+        # 2. Night Overview (mid-shift with live Kitchen Assembly Bar & earned cash!)
         page.evaluate("() => { window.__WOK_P0__.setTimeMode('night'); window.__WOK_P0__.setPreset('overview'); }")
         snap('02-night-overview.jpg')
 
-        # 3. Kitchen Close-up (Day — showing sculpted Chef Zhang + live wok timing bar!)
-        page.evaluate("() => { window.__WOK_P0__.setTimeMode('day'); window.__WOK_P0__.setPreset('kitchen'); }")
+        # 3. Kitchen Close-up (Day — showing interactive 3D Fridge + Sink + Wok Range + Chef Zhang!)
+        page.evaluate("""() => {
+            window.__WOK_P0__.setTimeMode('day');
+            window.__WOK_P0__.setPreset('kitchen');
+            const st = window.__WOK_P0__.getHudState();
+            if (st.pendingTickets.length > 0) {
+                const t = st.pendingTickets[0];
+                window.__WOK_P0__.cookAssembledDish(t.id, t.recipe.base, t.recipe.twist, t.recipe.method);
+                window.__WOK_P0__.stepSim(30, 0.05);
+            }
+        }""")
         snap('03-kitchen-closeup.jpg')
 
-        # 4. Dining Area Close-up — Diversified cast (Chloe skirt/beret, David blazer, Mei twin space-buns, Auntie Lin jade bun/Tang vest, Waiter Ming burgundy vest!)
+        # 4. Dining Area Close-up — Diversified cast + Shock reaction!
         page.evaluate("() => { window.__WOK_P0__.setPreset('dining'); window.__WOK_P0__.triggerTaste('pineapple_mapo_tofu'); window.__WOK_P0__.stepSim(8, 0.05); }")
         snap('04-dining-closeup.jpg')
 
@@ -140,7 +187,7 @@ def run():
         page.evaluate("() => { window.__WOK_P0__.setPreset('storefront'); window.__WOK_P0__.setFunnyMenu(true); window.__WOK_P0__.stepSim(8, 0.05); }")
         snap('05-storefront-exterior.jpg')
 
-        # 6. Upgraded Gourmet 3D Dishes in Recipe Lab (Cheese Fried Jiaozi + Pineapple Mapo + Ice-Cream Mantou!)
+        # 6. Upgraded Gourmet 3D Dishes in Recipe Lab
         page.evaluate("() => { window.__WOK_P0__.setPreset('overview'); window.__WOK_P0__.openDrawer('dishes'); window.__WOK_P0__.selectDish('cheese_fried_dumplings'); }")
         snap('06-dishes-cheese-jiaozi.jpg')
 
@@ -150,7 +197,7 @@ def run():
         page.evaluate("() => { window.__WOK_P0__.selectDish('custom_bao_choco_steam'); }")
         snap('06c-dishes-icecream-mantou.jpg')
 
-        # 7. Real Upgrade Shop Showcase (enable sandbox toggle & click upgrade buttons!)
+        # 7. Real Upgrade Shop Showcase (with Automation Upgrades: Tea Dispenser, Dishwasher, Auto-Restock!)
         page.evaluate("() => { window.__WOK_P0__.openDrawer('customize'); window.__WOK_P0__.setPreset('overview'); }")
         page.click('#chk-sandbox')
         page.evaluate("() => { window.__WOK_P0__.applyUpgradeShowcase(); }")
@@ -160,6 +207,11 @@ def run():
         page.evaluate("() => { window.__WOK_P0__.setTimeMode('night'); window.__WOK_P0__.openDrawer('biz'); window.__WOK_P0__.setPreset('overview'); }")
         snap('08-biz-ui-night.jpg')
         metrics_upgraded = page.evaluate('() => window.__WOK_P0__.getMetrics()')
+
+        # 8b. Pre-Shift NYC Market Brief & Fresh Stocking Modal
+        page.evaluate("() => { window.__WOK_P0__.openDrawer(null); window.__WOK_P0__.setTimeMode('day'); window.__WOK_P0__.openPrepModal(); }")
+        snap('08b-prep-modal.jpg')
+        page.evaluate("() => { window.__WOK_P0__.closePrepModal(); }")
 
         # 9. Test Mobile Landscape viewport (844x390, ?q=low&manual=1)
         m_ctx = browser.new_context(
@@ -196,6 +248,7 @@ def run():
     report = {
         'errors': errors,
         'failedRequests': real_failed,
+        'gameplayCheck': gameplay_check,
         'metricsDayHigh': metrics_day_high,
         'metricsUpgraded': metrics_upgraded,
         'metricsMobileLow': metrics_mobile,

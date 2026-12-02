@@ -1,6 +1,29 @@
 {
   "errors": [],
   "failedRequests": [],
+  "gameplayCheck": {
+    "pouredTea": true,
+    "tookOrder": true,
+    "ticketsAfterTake": 2,
+    "cookRes": {
+      "ok": true,
+      "matched": true
+    },
+    "proteinBefore": 7,
+    "proteinAfterCook": 6,
+    "wokHit": true,
+    "wokHeiToday": 0,
+    "servedPass": true,
+    "checkedOut": true,
+    "dirtyBeforeWash": 2,
+    "washed": true,
+    "cleanBeforeWash": 4,
+    "cleanAfterWash": 6,
+    "restocked": false,
+    "cashBefore": 42,
+    "cashAfter": 66,
+    "servedToday": 1
+  },
   "metricsDayHigh": {
     "fps": 0.1,
     "drawCalls": 674,
@@ -11,13 +34,13 @@
     "height": 840,
     "pixelRatio": 1,
     "highQuality": true,
-    "avgFrameMs": 8553.2
+    "avgFrameMs": 9106.4
   },
   "metricsUpgraded": {
     "fps": 60,
-    "drawCalls": 745,
-    "triangles": 172438,
-    "geometries": 642,
+    "drawCalls": 734,
+    "triangles": 160512,
+    "geometries": 648,
     "textures": 190,
     "width": 1440,
     "height": 840,
@@ -25,7 +48,7 @@
     "highQuality": true
   },
   "metricsMobileLow": {
-    "fps": 0.2,
+    "fps": 1,
     "drawCalls": 674,
     "triangles": 165188,
     "geometries": 565,
@@ -34,6 +57,6 @@
     "height": 390,
     "pixelRatio": 1.15,
     "highQuality": false,
-    "avgFrameMs": 6510.9
+    "avgFrameMs": 1038.8
   }
 }

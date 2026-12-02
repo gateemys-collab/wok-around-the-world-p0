@@ -8,6 +8,53 @@ export type ToppingType = 'none' | 'cheese' | 'pineapple' | 'chili' | 'choco' | 
 export type BaseKind = 'dumpling' | 'mapo' | 'kung_pao' | 'rice' | 'bao' | 'mantou';
 export type TwistKind = 'classic' | 'cheese' | 'pineapple' | 'choco' | 'icecream' | 'bacon';
 export type MethodKind = 'wok' | 'fry' | 'steam';
+export type StockKey = 'dough' | 'protein' | 'rice' | 'dairy' | 'exotic';
+
+export interface StockItemDef {
+  key: StockKey;
+  icon: string;
+  label: string;
+  unitCost: number;
+}
+
+export const STOCK_CATALOG: StockItemDef[] = [
+  { key: 'dough', icon: '🥟', label: '面点饺皮', unitCost: 2 },
+  { key: 'protein', icon: '🍗', label: '鸡肉豆腐', unitCost: 3 },
+  { key: 'rice', icon: '🍚', label: '香米鸡蛋', unitCost: 2 },
+  { key: 'dairy', icon: '🧀', label: '芝士冰球', unitCost: 3 },
+  { key: 'exotic', icon: '🍍', label: '菠萝黑巧培根', unitCost: 3 },
+];
+
+export function getBaseStockKey(base: BaseKind): StockKey {
+  if (base === 'dumpling' || base === 'bao' || base === 'mantou') return 'dough';
+  if (base === 'rice') return 'rice';
+  return 'protein';
+}
+
+export function getTwistStockKey(twist: TwistKind): StockKey | null {
+  if (twist === 'classic') return null;
+  if (twist === 'cheese' || twist === 'icecream') return 'dairy';
+  return 'exotic';
+}
+
+export interface MarketEvent {
+  id: string;
+  icon: string;
+  badge: string;          // Short 6-10 char HUD chip
+  saleStock?: StockKey;   // 50% off during pre-shift prep!
+  boostTakeout?: boolean; // Rainy NYC day: faster & +$4 takeout orders!
+  boostSpicyTip?: boolean;// Spicy night rush: +35% tip on mapo/kung_pao
+  boostFusion?: boolean;  // Local foodie craze: fusion dishes +$3!
+  boostTrad?: boolean;    // Chinatown gathering: traditional dishes +2x rep!
+}
+
+export const MARKET_EVENTS: MarketEvent[] = [
+  { id: 'cheese_sale', icon: '🧀', badge: '芝士半价 · 融合热卖', saleStock: 'dairy', boostFusion: true },
+  { id: 'rainy_nyc', icon: '🌧️', badge: '雨天外卖单翻倍 +$4', saleStock: 'dough', boostTakeout: true },
+  { id: 'spicy_fri', icon: '🌶️', badge: '热辣夜宵 · 辣菜小费+35%', saleStock: 'protein', boostSpicyTip: true },
+  { id: 'fruit_sale', icon: '🍍', badge: '超市菠萝特价 · 融合+$3', saleStock: 'exotic', boostFusion: true },
+  { id: 'chinatown_day', icon: '🏮', badge: '老乡聚餐 · 传统口碑×2', saleStock: 'rice', boostTrad: true },
+];
 
 export interface RecipeDef {
   id: string;
@@ -51,6 +98,13 @@ export const FUSION_METHODS: Array<{ id: MethodKind; label: string; icon: string
   { id: 'fry', label: '脆油炸', icon: '🍳' },
   { id: 'steam', label: '竹笼蒸', icon: '♨️' },
 ];
+
+export function getRecipeFormulaIcons(r: RecipeDef): string {
+  const b = FUSION_BASES.find((x) => x.id === r.base)?.icon ?? '🍽️';
+  const t = FUSION_TWISTS.find((x) => x.id === r.twist)?.icon ?? '✨';
+  const m = FUSION_METHODS.find((x) => x.id === r.method)?.icon ?? '🔥';
+  return r.twist === 'classic' ? `${b}${m}` : `${b}+${t}${m}`;
+}
 
 export const STARTER_RECIPES: RecipeDef[] = [
   {
@@ -190,48 +244,48 @@ export function evaluateFusionRecipe(base: BaseKind, twist: TwistKind, method: M
     local = 5;
     price = 19;
     verdict = '甜点爆款';
-    shortShock: '巧克力馅?!';
-    shortYum: '热乎流心!';
+    shortShock = '巧克力馅?!';
+    shortYum = '热乎流心!';
   } else if (base === 'mantou' && twist === 'icecream' && method === 'fry') {
     name = '冰火炸馒头';
     trad = 2;
     local = 5;
     price = 18;
     verdict = '镇店黑马';
-    shortShock: '配冰激凌?!';
-    shortYum: '外脆里冰!';
+    shortShock = '配冰激凌?!';
+    shortYum = '外脆里冰!';
   } else if (base === 'rice' && twist === 'bacon' && method === 'wok') {
     name = '培根枫糖炒饭';
     trad = 2;
     local = 5;
     price = 18;
     verdict = '美式下饭';
-    shortShock: '咸甜炒饭?';
-    shortYum: '焦香上头!';
+    shortShock = '咸甜炒饭?';
+    shortYum = '焦香上头!';
   } else if (base === 'kung_pao' && twist === 'pineapple' && method === 'wok') {
     name = '菠萝宫保鸡';
     trad = 3;
     local = 5;
     price = 19;
     verdict = '酸甜人气';
-    shortShock: '加菠萝块?';
-    shortYum: '老外最爱!';
+    shortShock = '加菠萝块?';
+    shortYum = '老外最爱!';
   } else if (base === 'rice' && twist === 'cheese' && method === 'wok') {
     name = '芝士焗炒饭';
     trad = 2;
     local = 5;
     price = 17;
     verdict = '浓郁拉丝';
-    shortShock: '炒饭拉丝?';
-    shortYum: '奶香浓郁!';
+    shortShock = '炒饭拉丝?';
+    shortYum = '奶香浓郁!';
   } else if (base === 'mantou' && twist === 'bacon' && method === 'fry') {
     name = '培根炸馒头';
     trad = 2;
     local = 5;
     price = 16;
     verdict = '酥脆解馋';
-    shortShock: '中式汉堡?';
-    shortYum: '酥到掉渣!';
+    shortShock = '中式汉堡?';
+    shortYum = '酥到掉渣!';
   } else if (
     (base === 'mapo' && (twist === 'choco' || twist === 'icecream')) ||
     (base === 'kung_pao' && (twist === 'choco' || twist === 'icecream')) ||
@@ -244,8 +298,8 @@ export function evaluateFusionRecipe(base: BaseKind, twist: TwistKind, method: M
     price = 15;
     verdict = '怪味实验';
     isDark = true;
-    shortShock: '认真的吗?!';
-    shortYum: '有点离谱…';
+    shortShock = '认真的吗?!';
+    shortYum = '有点离谱…';
   } else {
     // Solid creative mashup
     local = twist === 'cheese' || twist === 'bacon' || twist === 'pineapple' ? 4 : 3;

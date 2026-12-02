@@ -5,22 +5,37 @@ import type { DioramaController } from './diorama';
 import {
   DISH_CATALOG,
   DishComposer,
+  MARKET_EVENTS,
   STARTER_RECIPES,
+  STOCK_CATALOG,
+  evaluateFusionRecipe,
+  getBaseStockKey,
+  getRecipeFormulaIcons,
+  getTwistStockKey,
+  type BaseKind,
   type ContainerType,
   type DishId,
+  type MarketEvent,
+  type MethodKind,
   type RecipeDef,
+  type StockKey,
   type ToppingType,
+  type TwistKind,
 } from './dishes';
 import { createExpressionBank, type ExpressionBank, type ExpressionId } from './expressions';
 import { sfx } from '../audio/sfx';
 
 export type StationAction =
   | { kind: 'take_order'; tableIndex: number }
+  | { kind: 'select_ticket'; ticketId: string }
   | { kind: 'wok_interact'; wokIndex: number }
   | { kind: 'serve_pass'; passId: string }
   | { kind: 'checkout'; tableIndex: number }
   | { kind: 'takeout_accept' }
-  | { kind: 'takeout_serve'; passId: string };
+  | { kind: 'takeout_serve'; passId: string }
+  | { kind: 'wash_sink' }
+  | { kind: 'restock_fridge' }
+  | { kind: 'pour_tea'; tableIndex: number };
 
 export interface SpatialBubbleData {
   id: string;
@@ -31,11 +46,9 @@ export interface SpatialBubbleData {
   visible: boolean;
   mood?: 'normal' | 'shock' | 'yum' | 'spicy' | 'action' | 'urgent' | 'gold' | 'serve';
   action?: StationAction;
-  /** Optional 0..1 progress bar (patience or wok heat) */
+  secondaryAction?: { label: string; action: StationAction };
   progress?: number;
-  /** Optional wok sweet-spot highlight range [start, end] in 0..1 */
   sweetSpot?: [number, number];
-  /** True when bar is in golden sweet spot */
   inSweetSpot?: boolean;
 }
 
@@ -47,13 +60,25 @@ export interface FloatingPopup {
   age: number;
 }
 
+export interface PendingTicket {
+  id: string;
+  targetType: 'table' | 'takeout';
+  tableIndex: number;
+  label: string;
+  recipe: RecipeDef;
+  formulaIcons: string;
+}
+
 export interface DaySummary {
   day: number;
   served: number;
   wokHei: number;
+  wrongCount: number;
   missed: number;
   grossRevenue: number;
   tips: number;
+  stockSpent: number;
+  spoiledUnits: number;
   rent: number;
   netProfit: number;
   cashAfter: number;
@@ -61,27 +86,38 @@ export interface DaySummary {
   localRep: number;
 }
 
+export interface UpgradeFlags {
+  kitchenUpgraded: boolean;
+  expandedTables: boolean;
+  bistroChairs: boolean;
+  takeoutUpgraded: boolean;
+  dishwasher: boolean;
+  teaDispenser: boolean;
+  autoRestock: boolean;
+}
+
 export interface GameHudState {
   mode: 'service' | 'showcase';
   day: number;
-  dayProgress: number; // 0..1
+  dayProgress: number;
   clockText: string;
   cash: number;
   tradRep: number;
   localRep: number;
   servedToday: number;
   wokHeiToday: number;
-  queueCount: number;
+  cleanPlates: number;
+  maxPlates: number;
+  dirtyPlates: number;
+  stock: Record<StockKey, number>;
+  market: MarketEvent;
+  pendingTickets: PendingTicket[];
+  selectedTicketId: string | null;
+  freeWoks: number;
   passCount: number;
   dayOver: boolean;
+  prepPhase: boolean;
   summary: DaySummary | null;
-}
-
-export interface UpgradeFlags {
-  kitchenUpgraded: boolean;
-  expandedTables: boolean;
-  bistroChairs: boolean;
-  takeoutUpgraded: boolean;
 }
 
 interface BoneEntry {
@@ -287,7 +323,6 @@ function applySkinnedPose(rig: SkinnedRig, mode: PoseMode, phase: number, dt: nu
     shRX = 1.40;
 
     if (mode === 'sit_wait') {
-      // Gently waving right hand to signal ready to order!
       const wave = Math.sin(phase * 4.2);
       spineX = 0.05;
       headY = Math.sin(phase * 1.4) * 0.18;
@@ -407,23 +442,25 @@ function moveAlongPath(
 
 const V = (x: number, z: number) => new THREE.Vector3(x, 0, z);
 
-interface KitchenOrder {
+interface ActiveCookOrder {
   id: string;
   targetType: 'table' | 'takeout';
   tableIndex: number;
-  recipe: RecipeDef;
+  expectedRecipe: RecipeDef;
+  cookedRecipe: RecipeDef;
+  matched: boolean;
 }
 
 interface WokSlot {
   index: number;
   worldPos: THREE.Vector3;
-  order: KitchenOrder | null;
-  progress: number; // 0..1.25 (>1.0 burning!)
+  order: ActiveCookOrder | null;
+  progress: number;
 }
 
 interface PassDish {
   id: string;
-  order: KitchenOrder;
+  order: ActiveCookOrder;
   wokHei: boolean;
   burnt: boolean;
 }
@@ -447,6 +484,7 @@ interface CustomerAgent {
   timer: number;
   patience: number;
   maxPatience: number;
+  teaServed: boolean;
   phase: number;
   waypoints: THREE.Vector3[];
   wpIdx: { value: number };
@@ -459,6 +497,8 @@ interface CustomerAgent {
   reactNextQuote: string;
   servedWokHei: boolean;
   servedBurnt: boolean;
+  servedMatched: boolean;
+  servedActual: RecipeDef;
 }
 
 let _orderSeq = 1;
@@ -476,25 +516,50 @@ export class RestaurantSimulation {
     expandedTables: false,
     bistroChairs: false,
     takeoutUpgraded: false,
+    dishwasher: false,
+    teaDispenser: false,
+    autoRestock: false,
   };
 
-  // Economy & Day Cycle
+  // Economy, Inventory & Daily Market
   public day = 1;
   public dayTime = 0;
-  public readonly dayDuration = 90; // crisp 90s busy shift!
-  public cash = 35;
+  public readonly dayDuration = 95;
+  public cash = 42;
   public tradRep = 62;
   public localRep = 58;
   public dayOver = false;
+  public prepPhase = false;
   public lastSummary: DaySummary | null = null;
+  public market: MarketEvent = MARKET_EVENTS[0];
+
+  public stock: Record<StockKey, number> = {
+    dough: 7,
+    protein: 7,
+    rice: 6,
+    dairy: 5,
+    exotic: 5,
+  };
+
+  // Plate & Sink Bottleneck
+  public cleanPlates = 6;
+  public maxPlates = 6;
+  public dirtyPlates = 0;
+  private autoWashTimer = 0;
+
+  // Shift Stats
   private dayServed = 0;
   private dayWokHei = 0;
+  private dayWrong = 0;
   private dayMissed = 0;
   private dayGross = 0;
   private dayTips = 0;
+  private dayStockSpent = 0;
 
-  // Interactive Kitchen & Service Queues
-  private kitchenQueue: KitchenOrder[] = [];
+  // Hands-On Assembly Ticket Queue & Kitchen Stations
+  public pendingTickets: PendingTicket[] = [];
+  public selectedTicketId: string | null = null;
+
   private woks: WokSlot[] = [
     { index: 0, worldPos: new THREE.Vector3(-1.35, 2.02, -3.15), order: null, progress: 0 },
     { index: 1, worldPos: new THREE.Vector3(-0.52, 2.02, -3.15), order: null, progress: 0 },
@@ -525,7 +590,7 @@ export class RestaurantSimulation {
   private courierState: 'outside' | 'entering' | 'needs_accept' | 'waiting_food' | 'leaving' = 'outside';
   private courierOrder: RecipeDef | null = null;
   private courierTimer = 9.0;
-  private courierPatience = 28;
+  private courierPatience = 30;
   private courierPhase = 0;
   private courierRot = { value: 0 };
   private courierWpIdx = { value: 0 };
@@ -553,7 +618,7 @@ export class RestaurantSimulation {
     this.chefRig = extractSkinnedRig(chefModel);
     this.exprBank.applyToCharacter(chefModel, 'happy');
 
-    // 2. Waiter Ming + Walnut Serving Tray
+    // 2. Waiter Ming + Walnut Tray
     const waiterModel = SkeletonUtils.clone(assets.chars.waiter);
     waiterModel.position.set(1.55, 0, -0.82);
     waiterModel.rotation.y = -Math.PI * 0.5;
@@ -593,7 +658,7 @@ export class RestaurantSimulation {
     this.courierBag.visible = false;
     courierModel.add(this.courierBag);
 
-    // 4. Five Diverse Neighborhood Customers (pool mapped to active tables!)
+    // 4. Five Diverse Neighborhood Customers
     const pool: Array<{ id: string; charId: CharacterId; prefersFusion: boolean; tableIndex: number; seatIndex: number }> = [
       { id: 'cust_a', charId: 'customer_a', prefersFusion: true, tableIndex: 0, seatIndex: 0 },
       { id: 'cust_b', charId: 'customer_b', prefersFusion: false, tableIndex: 2, seatIndex: 0 },
@@ -607,6 +672,7 @@ export class RestaurantSimulation {
       this.group.add(m);
       const rig = extractSkinnedRig(m);
       this.exprBank.applyToCharacter(m, 'happy');
+      const r = STARTER_RECIPES[i % STARTER_RECIPES.length];
       this.customers.push({
         id: sp.id,
         charId: sp.charId,
@@ -614,11 +680,12 @@ export class RestaurantSimulation {
         rig,
         tableIndex: sp.tableIndex,
         seatIndex: sp.seatIndex,
-        recipe: STARTER_RECIPES[i % STARTER_RECIPES.length],
+        recipe: r,
         state: 'outside',
         timer: 2 + i * 3,
-        patience: 30,
-        maxPatience: 30,
+        patience: 38,
+        maxPatience: 38,
+        teaServed: false,
         phase: i * 1.4,
         waypoints: [],
         wpIdx: { value: 0 },
@@ -631,24 +698,76 @@ export class RestaurantSimulation {
         reactNextQuote: '',
         servedWokHei: false,
         servedBurnt: false,
+        servedMatched: true,
+        servedActual: r,
       });
     });
 
     this.setupDayStart(true);
   }
 
-  /** Resets dining room cleanly into an immediately lively, interactive shift! */
+  public getUnitStockCost(key: StockKey): number {
+    const def = STOCK_CATALOG.find((s) => s.key === key)!;
+    if (this.market.saleStock === key) {
+      return Math.max(1, Math.floor(def.unitCost * 0.5));
+    }
+    return def.unitCost;
+  }
+
+  /** Pre-shift stocking adjustment (+1 / -1) */
+  public adjustPreShiftStock(key: StockKey, delta: number): boolean {
+    const unit = this.getUnitStockCost(key);
+    if (delta > 0) {
+      if (this.cash < unit) return false;
+      this.cash -= unit;
+      this.dayStockSpent += unit;
+      this.stock[key] += 1;
+      sfx.ingredientPlop(1);
+      return true;
+    } else if (delta < 0 && this.stock[key] > 0) {
+      this.stock[key] -= 1;
+      this.cash += unit;
+      this.dayStockSpent = Math.max(0, this.dayStockSpent - unit);
+      sfx.ingredientPlop(0);
+      return true;
+    }
+    return false;
+  }
+
+  public openPrepForNextDay() {
+    this.day += 1;
+    this.market = MARKET_EVENTS[(this.day - 1) % MARKET_EVENTS.length];
+    this.dayOver = false;
+    this.prepPhase = true;
+    this.dayStockSpent = 0;
+  }
+
+  public launchPreparedDay() {
+    this.prepPhase = false;
+    this.setupDayStart(false);
+    sfx.unlockPop();
+  }
+
   public setupDayStart(isInitial = false) {
     this.dayTime = 0;
     this.dayOver = false;
+    this.prepPhase = false;
     this.lastSummary = null;
+    this.market = MARKET_EVENTS[(this.day - 1) % MARKET_EVENTS.length];
     this.dayServed = 0;
     this.dayWokHei = 0;
+    this.dayWrong = 0;
     this.dayMissed = 0;
     this.dayGross = 0;
     this.dayTips = 0;
+    if (isInitial) this.dayStockSpent = 0;
 
-    this.kitchenQueue = [];
+    this.maxPlates = this.upgrades.expandedTables ? 9 : 6;
+    this.cleanPlates = this.maxPlates - 1; // 1 dish already on Table 0
+    this.dirtyPlates = 1; // 1 starter dirty dish in sink so player immediately sees sink station!
+
+    this.pendingTickets = [];
+    this.selectedTicketId = null;
     this.woks.forEach((w) => {
       w.order = null;
       w.progress = 0;
@@ -661,7 +780,6 @@ export class RestaurantSimulation {
       this.diorama.clearTableDish(t);
     }
 
-    // Reset waiter & courier
     this.waiterState = 'idle';
     this.waiterDelivery = null;
     this.waiterTray.visible = false;
@@ -669,11 +787,10 @@ export class RestaurantSimulation {
 
     this.courierState = 'outside';
     this.courierOrder = null;
-    this.courierTimer = 11.0;
+    this.courierTimer = this.market.boostTakeout ? 6.0 : 12.0;
     this.courierBag.visible = false;
     this.courierRig.root.position.set(-6.15, -0.04, -3.2);
 
-    // Seed lively initial guests so player has immediate actions & rich diorama on frame 1!
     const [cA, cB, cC, cD, cE] = this.customers;
     const seatGuest = (
       c: CustomerAgent,
@@ -681,19 +798,23 @@ export class RestaurantSimulation {
       sIdx: number,
       state: CustomerAgent['state'],
       recipe: RecipeDef,
-      timer: number
+      timer: number,
+      patience = 42
     ) => {
       c.tableIndex = tIdx;
       c.seatIndex = sIdx;
       c.recipe = recipe;
       c.state = state;
       c.timer = timer;
-      c.patience = 36;
-      c.maxPatience = 36;
+      c.patience = patience;
+      c.maxPatience = 42;
+      c.teaServed = false;
       c.reactMode = 'none';
       c.reactTimer = 0;
       c.servedWokHei = false;
       c.servedBurnt = false;
+      c.servedMatched = true;
+      c.servedActual = recipe;
       const seat = this.diorama.tableSlots[tIdx].seats[sIdx];
       c.rig.root.position.set(seat.pos.x, 0, seat.pos.z);
       c.rig.root.rotation.y = seat.chairRotY;
@@ -706,22 +827,25 @@ export class RestaurantSimulation {
     const rKungPao = this.activeMenu.find((r) => r.id === 'kung_pao') ?? this.activeMenu[0];
     const rMapo = this.activeMenu.find((r) => r.id === 'pineapple_mapo_tofu') ?? this.activeMenu[1] ?? this.activeMenu[0];
 
-    // Table 0: Chloe eating Cheese Fried Dumplings (finishes soon -> ready to checkout!)
-    seatGuest(cA, 0, 0, 'eating', rCheese, isInitial ? 7.5 : 8.5);
+    // Table 0: Chloe eating Cheese Fried Dumplings -> finishes soon for checkout & dirty sink!
+    seatGuest(cA, 0, 0, 'eating', rCheese, isInitial ? 7.0 : 8.0);
     this.diorama.placeDishOnTable(0, rCheese.id, { recipe: rCheese });
 
-    // Table 2: David waving hand — ready for player to CLICK & TAKE ORDER!
-    seatGuest(cB, 2, 0, 'ready_order', rKungPao, 0);
-
-    // Table 3: Mei already ordered — dish is actively cooking on Wok 0 so player can hit WOK HEI!
-    seatGuest(cC, 3, 1, 'waiting_food', rMapo, 0);
-    this.woks[0].order = {
-      id: `ord_${_orderSeq++}`,
+    // Table 2: David already ordered -> Ticket sitting ready in the Kitchen Assembly Bar so player can immediately assemble [🍗🔥]!
+    seatGuest(cB, 2, 0, 'waiting_food', rKungPao, 0, 34);
+    const starterTicket: PendingTicket = {
+      id: `tkt_${_orderSeq++}`,
       targetType: 'table',
-      tableIndex: 3,
-      recipe: rMapo,
+      tableIndex: 2,
+      label: '3号桌',
+      recipe: rKungPao,
+      formulaIcons: getRecipeFormulaIcons(rKungPao),
     };
-    this.woks[0].progress = 0.32;
+    this.pendingTickets.push(starterTicket);
+    this.selectedTicketId = starterTicket.id;
+
+    // Table 3: Mei waving hand ready to order [🌶️+🍍🔥] — AND slightly thirsty soon so player can try Tea!
+    seatGuest(cC, 3, 1, 'ready_order', rMapo, 0, 23);
 
     // Table 4: Auntie Lin walking in from the sidewalk!
     cD.tableIndex = 4;
@@ -733,16 +857,14 @@ export class RestaurantSimulation {
     cD.wpIdx.value = 0;
     this.setCustomerExpr(cD, 'happy');
 
-    // 5th customer waits outside for a few seconds before entering
     cE.state = 'outside';
-    cE.timer = 6.5;
+    cE.timer = 6.0;
     cE.rig.root.position.set(-6.20, -0.04, -3.5);
   }
 
   public startNextDay() {
-    this.day += 1;
-    this.setupDayStart(false);
-    sfx.unlockPop();
+    this.openPrepForNextDay();
+    this.launchPreparedDay();
   }
 
   public addRecipeToMenu(recipe: RecipeDef): boolean {
@@ -755,12 +877,19 @@ export class RestaurantSimulation {
     return !exists;
   }
 
-  public getPopups(): FloatingPopup[] {
-    return this.popups;
+  public toggleRecipeOnMenu(recipe: RecipeDef) {
+    const idx = this.activeMenu.findIndex((r) => r.id === recipe.id);
+    if (idx >= 0) {
+      if (this.activeMenu.length <= 2) return; // keep at least 2 dishes on menu
+      this.activeMenu.splice(idx, 1);
+    } else {
+      this.activeMenu.push(recipe);
+    }
+    sfx.ingredientPlop(2);
   }
 
-  public getWokBurstFactor(): number {
-    return Math.min(1, this.wokBurstTimer / 0.65);
+  public getPopups(): FloatingPopup[] {
+    return this.popups;
   }
 
   private addPopup(pos: THREE.Vector3, text: string, color: FloatingPopup['color']) {
@@ -785,35 +914,104 @@ export class RestaurantSimulation {
     return this.activeMenu[Math.floor(Math.random() * this.activeMenu.length)];
   }
 
-  /** Executes a player click on any interactive station badge or 3D object! */
+  /**
+   * Hands-On Kitchen Assembly: Player chooses Base + Twist + Method and fires it into an open Wok!
+   */
+  public cookAssembledDish(
+    ticketId: string | null,
+    base: BaseKind,
+    twist: TwistKind,
+    method: MethodKind
+  ): { ok: boolean; reason?: string; matched?: boolean } {
+    if (this.dayOver || this.prepPhase) return { ok: false, reason: '未营业' };
+    const tIdx = this.pendingTickets.findIndex((t) => t.id === (ticketId ?? this.selectedTicketId));
+    const ticket = tIdx >= 0 ? this.pendingTickets[tIdx] : this.pendingTickets[0];
+    if (!ticket) return { ok: false, reason: '暂无待炒订单' };
+
+    const maxWoks = this.upgrades.kitchenUpgraded ? 2 : 1;
+    const freeWok = this.woks.slice(0, maxWoks).find((w) => !w.order);
+    if (!freeWok) {
+      sfx.warnBuzz();
+      this.addPopup(new THREE.Vector3(-1.0, 2.2, -3.1), '🔥 灶台已满!', 'red');
+      return { ok: false, reason: '灶台已满' };
+    }
+
+    // Check real ingredient stock!
+    const baseKey = getBaseStockKey(base);
+    const twistKey = getTwistStockKey(twist);
+    if (this.stock[baseKey] <= 0) {
+      sfx.warnBuzz();
+      this.addPopup(new THREE.Vector3(-4.2, 2.3, -3.3), '🧊 缺主料! 点冰箱补货', 'red');
+      return { ok: false, reason: '缺主料' };
+    }
+    if (twistKey && this.stock[twistKey] <= 0) {
+      sfx.warnBuzz();
+      this.addPopup(new THREE.Vector3(-4.2, 2.3, -3.3), '🧊 缺配料! 点冰箱补货', 'red');
+      return { ok: false, reason: '缺配料' };
+    }
+
+    // Deduct stock
+    this.stock[baseKey] -= 1;
+    if (twistKey) this.stock[twistKey] -= 1;
+
+    // Remove ticket from pending queue
+    const realIdx = this.pendingTickets.findIndex((t) => t.id === ticket.id);
+    if (realIdx >= 0) this.pendingTickets.splice(realIdx, 1);
+    this.selectedTicketId = this.pendingTickets[0]?.id ?? null;
+
+    const cookedRecipe = evaluateFusionRecipe(base, twist, method);
+    const matched =
+      ticket.recipe.base === base &&
+      ticket.recipe.twist === twist &&
+      ticket.recipe.method === method;
+
+    freeWok.order = {
+      id: ticket.id,
+      targetType: ticket.targetType,
+      tableIndex: ticket.tableIndex,
+      expectedRecipe: ticket.recipe,
+      cookedRecipe,
+      matched,
+    };
+    freeWok.progress = 0.05;
+    sfx.wokStart();
+    this.addPopup(
+      freeWok.worldPos.clone().add(new THREE.Vector3(0, 0.25, 0)),
+      matched ? `🔥 下锅 · ${cookedRecipe.name}` : `⚠️ 放错料 · ${cookedRecipe.name}`,
+      matched ? 'gold' : 'red'
+    );
+    return { ok: true, matched };
+  }
+
+  /** Executes a player click on any interactive station badge! */
   public handleAction(action: StationAction): boolean {
-    if (this.dayOver) return false;
+    if (this.dayOver || this.prepPhase) return false;
+
+    if (action.kind === 'select_ticket') {
+      this.selectedTicketId = action.ticketId;
+      sfx.ingredientPlop(0);
+      return true;
+    }
 
     if (action.kind === 'take_order') {
       const c = this.customers.find((x) => x.tableIndex === action.tableIndex && x.state === 'ready_order');
       if (!c) return false;
       c.state = 'waiting_food';
       c.patience = c.maxPatience;
-      const ord: KitchenOrder = {
-        id: `ord_${_orderSeq++}`,
+      const tkt: PendingTicket = {
+        id: `tkt_${_orderSeq++}`,
         targetType: 'table',
         tableIndex: c.tableIndex,
+        label: `${c.tableIndex + 1}号桌`,
         recipe: c.recipe,
+        formulaIcons: getRecipeFormulaIcons(c.recipe),
       };
-      // Auto-drop into a free wok if one is open, or queue it!
-      const maxWoks = this.upgrades.kitchenUpgraded ? 2 : 1;
-      const freeWok = this.woks.slice(0, maxWoks).find((w) => !w.order);
-      if (freeWok) {
-        freeWok.order = ord;
-        freeWok.progress = 0.04;
-        sfx.wokStart();
-      } else {
-        this.kitchenQueue.push(ord);
-        sfx.orderDing();
-      }
+      this.pendingTickets.push(tkt);
+      if (!this.selectedTicketId) this.selectedTicketId = tkt.id;
+      sfx.orderDing();
       this.addPopup(
-        new THREE.Vector3(c.rig.root.position.x, 1.75, c.rig.root.position.z),
-        `📝 ${c.recipe.name}`,
+        new THREE.Vector3(c.rig.root.position.x, 1.78, c.rig.root.position.z),
+        `📝 ${tkt.formulaIcons}`,
         'gold'
       );
       return true;
@@ -822,48 +1020,75 @@ export class RestaurantSimulation {
     if (action.kind === 'takeout_accept') {
       if (this.courierState !== 'needs_accept' || !this.courierOrder) return false;
       this.courierState = 'waiting_food';
-      this.courierPatience = this.upgrades.takeoutUpgraded ? 38 : 28;
-      const ord: KitchenOrder = {
-        id: `ord_${_orderSeq++}`,
+      this.courierPatience = this.upgrades.takeoutUpgraded ? 42 : 32;
+      const tkt: PendingTicket = {
+        id: `tkt_${_orderSeq++}`,
         targetType: 'takeout',
         tableIndex: -1,
+        label: '外卖单',
         recipe: this.courierOrder,
+        formulaIcons: getRecipeFormulaIcons(this.courierOrder),
       };
-      const maxWoks = this.upgrades.kitchenUpgraded ? 2 : 1;
-      const freeWok = this.woks.slice(0, maxWoks).find((w) => !w.order);
-      if (freeWok) {
-        freeWok.order = ord;
-        freeWok.progress = 0.04;
-        sfx.wokStart();
-      } else {
-        this.kitchenQueue.push(ord);
-        sfx.orderDing();
+      this.pendingTickets.push(tkt);
+      if (!this.selectedTicketId) this.selectedTicketId = tkt.id;
+      sfx.orderDing();
+      return true;
+    }
+
+    if (action.kind === 'pour_tea') {
+      const c = this.customers.find(
+        (x) => x.tableIndex === action.tableIndex && (x.state === 'ready_order' || x.state === 'waiting_food')
+      );
+      if (!c || c.teaServed) return false;
+      c.teaServed = true;
+      c.patience = Math.min(c.maxPatience, c.patience + c.maxPatience * 0.48);
+      this.cash += 2;
+      this.dayTips += 2;
+      sfx.teaPour();
+      this.addPopup(
+        new THREE.Vector3(c.rig.root.position.x, 1.82, c.rig.root.position.z),
+        '🍵 热茶回稳 +$2',
+        'green'
+      );
+      return true;
+    }
+
+    if (action.kind === 'wash_sink') {
+      if (this.dirtyPlates <= 0) return false;
+      const washed = Math.min(2, this.dirtyPlates);
+      this.dirtyPlates -= washed;
+      this.cleanPlates = Math.min(this.maxPlates, this.cleanPlates + washed);
+      sfx.washSplash();
+      this.addPopup(new THREE.Vector3(-2.95, 1.55, -3.5), `🫧 洗净 +${washed} 盘`, 'green');
+      return true;
+    }
+
+    if (action.kind === 'restock_fridge') {
+      const lowKeys = (Object.keys(this.stock) as StockKey[]).filter((k) => this.stock[k] <= 3);
+      if (lowKeys.length === 0) return false;
+      // Emergency fridge restock costs slightly more than morning market prep!
+      const cost = Math.min(this.cash, lowKeys.length * 4);
+      this.cash = Math.max(0, this.cash - cost);
+      this.dayStockSpent += cost;
+      for (const k of lowKeys) {
+        this.stock[k] += 5;
       }
+      sfx.fridgeRestock();
+      this.addPopup(new THREE.Vector3(-4.25, 2.45, -3.4), `🧊 补料 +5 (-$${cost})`, 'gold');
       return true;
     }
 
     if (action.kind === 'wok_interact') {
       const wok = this.woks[action.wokIndex];
-      if (!wok) return false;
-      if (!wok.order) {
-        if (this.kitchenQueue.length > 0) {
-          wok.order = this.kitchenQueue.shift()!;
-          wok.progress = 0.04;
-          sfx.wokStart();
-          return true;
-        }
-        return false;
-      }
-      // Player clicks wok while cooking -> check Wok-Hei golden zone!
+      if (!wok || !wok.order) return false;
       const [swStart, swEnd] = this.getSweetSpot();
       if (wok.progress < 0.30) {
-        // Early stir boost! Gives tactile click speedup
         wok.progress = Math.min(swStart + 0.05, wok.progress + 0.14);
         sfx.wokStart();
         return true;
       }
       const isGolden = wok.progress >= swStart && wok.progress <= swEnd;
-      const isBurnt = wok.progress > 1.02;
+      const isBurnt = wok.progress > 1.04;
       this.plateFromWok(wok, isGolden, isBurnt);
       return true;
     }
@@ -872,26 +1097,39 @@ export class RestaurantSimulation {
       if (this.waiterState !== 'idle') return false;
       const idx = this.passDishes.findIndex((p) => p.id === action.passId);
       if (idx === -1) return false;
-      const item = this.passDishes.splice(idx, 1)[0];
+      const item = this.passDishes[idx];
+
+      // Dine-in dishes require a clean ceramic plate!
+      if (item.order.targetType === 'table' && this.cleanPlates <= 0) {
+        sfx.warnBuzz();
+        this.addPopup(new THREE.Vector3(-2.95, 1.65, -3.5), '🫧 没干净盘子! 快洗碗!', 'red');
+        return false;
+      }
+
+      this.passDishes.splice(idx, 1);
       this.syncPassMount();
 
       if (item.order.targetType === 'takeout') {
-        // Hand directly to courier!
         if (this.courierState === 'waiting_food') {
-          const basePay = item.order.recipe.price;
-          const bonus = (item.wokHei ? 5 : 0) + (this.upgrades.takeoutUpgraded ? Math.round(basePay * 0.3) : 0);
-          const total = basePay + bonus;
+          const basePay = item.order.matched
+            ? item.order.expectedRecipe.price
+            : Math.round(item.order.expectedRecipe.price * 0.5);
+          const marketBonus = this.market.boostTakeout ? 4 : 0;
+          const upBonus = this.upgrades.takeoutUpgraded ? Math.round(basePay * 0.3) : 0;
+          const wokBonus = item.wokHei && item.order.matched ? 5 : 0;
+          const total = basePay + marketBonus + upBonus + wokBonus;
           this.cash += total;
           this.dayGross += basePay;
-          this.dayTips += bonus;
+          this.dayTips += marketBonus + upBonus + wokBonus;
           this.dayServed += 1;
-          if (item.wokHei) this.dayWokHei += 1;
-          this.localRep = Math.min(100, this.localRep + (item.wokHei ? 3 : 2));
+          if (item.wokHei && item.order.matched) this.dayWokHei += 1;
+          if (!item.order.matched) this.dayWrong += 1;
+          this.localRep = Math.min(100, this.localRep + (item.order.matched ? 3 : -2));
           sfx.coinCheckout();
           this.addPopup(
             new THREE.Vector3(this.courierRig.root.position.x, 1.85, this.courierRig.root.position.z),
-            `+$${total} 🛵`,
-            'green'
+            item.order.matched ? `+$${total} 🛵` : `+$${total} ⚠️错单`,
+            item.order.matched ? 'green' : 'red'
           );
           this.courierBag.visible = true;
           this.courierPath = [V(2.35, 3.02), V(-2.65, 3.02), V(-4.45, 2.65), V(-6.15, 2.65), V(-6.15, -3.5)];
@@ -901,12 +1139,13 @@ export class RestaurantSimulation {
         return true;
       }
 
-      // Send Waiter Ming carrying the real 3D dish on tray!
+      // Consume 1 clean plate and dispatch Waiter Ming!
+      this.cleanPlates = Math.max(0, this.cleanPlates - 1);
       this.waiterDelivery = item;
       while (this.waiterDishSlot.children.length > 0) {
         this.waiterDishSlot.remove(this.waiterDishSlot.children[0]);
       }
-      this.waiterDishSlot.add(this.dishComposer.composeRecipe(item.order.recipe));
+      this.waiterDishSlot.add(this.dishComposer.composeRecipe(item.order.cookedRecipe));
       this.waiterTray.visible = true;
       this.waiterPath = this.buildWaiterToTablePath(item.order.tableIndex);
       this.waiterWpIdx.value = 0;
@@ -920,6 +1159,8 @@ export class RestaurantSimulation {
       if (!ck) return false;
       this.checkouts.delete(action.tableIndex);
       this.diorama.clearTableDish(action.tableIndex);
+      // Dirty plate goes straight to the Stainless Prep Sink!
+      this.dirtyPlates += 1;
       const total = ck.amount + ck.tip;
       this.cash += total;
       this.dayGross += ck.amount;
@@ -954,7 +1195,7 @@ export class RestaurantSimulation {
     this.passDishes.push(finished);
     this.syncPassMount();
 
-    if (wokHei) {
+    if (wokHei && wok.order.matched) {
       this.wokBurstTimer = 0.65;
       this.chefMischiefTimer = 2.4;
       this.exprBank.applyToCharacter(this.chefRig.root, 'yum');
@@ -968,25 +1209,18 @@ export class RestaurantSimulation {
       this.addPopup(wok.worldPos.clone().add(new THREE.Vector3(0, 0.25, 0)), '🍽️ 出锅!', 'gold');
     }
 
-    // Pull next queued order into this wok automatically if waiting!
-    if (this.kitchenQueue.length > 0) {
-      wok.order = this.kitchenQueue.shift()!;
-      wok.progress = 0.04;
-    } else {
-      wok.order = null;
-      wok.progress = 0;
-    }
+    wok.order = null;
+    wok.progress = 0;
   }
 
   private syncPassMount() {
     if (this.passDishes.length > 0) {
-      this.diorama.setPassDish(this.passDishes[0].order.recipe);
+      this.diorama.setPassDish(this.passDishes[0].order.cookedRecipe);
     } else {
       this.diorama.setPassDish(null);
     }
   }
 
-  /** Used by Recipe Lab "试吃体验" button and automated tests! */
   public triggerTastingReaction(
     dishId: DishId,
     overrides?: { container?: ContainerType; topping?: ToppingType; recipe?: RecipeDef }
@@ -1005,12 +1239,38 @@ export class RestaurantSimulation {
     for (const c of this.customers) {
       if (c.state !== 'outside' && c.state !== 'leaving' && (c.tableIndex === 2 || c.tableIndex === 3 || c.tableIndex === 0)) {
         c.recipe = recipe;
-        this.applyEatingReaction(c, recipe, false, false);
+        this.applyEatingReaction(c, recipe, false, false, true);
       }
     }
   }
 
-  private applyEatingReaction(c: CustomerAgent, recipe: RecipeDef, wokHei: boolean, burnt: boolean) {
+  private applyEatingReaction(
+    c: CustomerAgent,
+    recipe: RecipeDef,
+    wokHei: boolean,
+    burnt: boolean,
+    matched: boolean
+  ) {
+    if (!matched) {
+      // Accidental surprise fusion vs straight-up wrong dish!
+      if (c.prefersFusion && recipe.isFusion && !recipe.isDarkCuisine) {
+        c.reactMode = 'shock';
+        c.reactTimer = 2.0;
+        c.reactQuote = '上错了?!';
+        c.reactNextMode = 'yum';
+        c.reactNextQuote = '意外挺香!';
+        this.setCustomerExpr(c, 'shock');
+      } else {
+        c.reactMode = 'shock';
+        c.reactTimer = 4.5;
+        c.reactQuote = '这不是我点的!';
+        c.reactNextMode = 'spicy';
+        c.reactNextQuote = '扣小费了';
+        this.setCustomerExpr(c, 'shock');
+      }
+      return;
+    }
+
     const isSpicy = recipe.base === 'mapo' || recipe.id === 'mapo_tofu';
     if (burnt || recipe.isDarkCuisine) {
       c.reactMode = 'shock';
@@ -1023,19 +1283,19 @@ export class RestaurantSimulation {
     }
     if (recipe.isFusion) {
       c.reactMode = 'shock';
-      c.reactTimer = 2.2;
+      c.reactTimer = 2.0;
       c.reactQuote = recipe.shortShock;
       c.reactNextMode = isSpicy ? 'spicy' : 'yum';
       c.reactNextQuote = wokHei ? `🔥 ${recipe.shortYum}` : recipe.shortYum;
       this.setCustomerExpr(c, 'shock');
     } else if (isSpicy) {
       c.reactMode = 'spicy';
-      c.reactTimer = 5.0;
+      c.reactTimer = 4.8;
       c.reactQuote = wokHei ? '🔥 麻香过瘾!' : recipe.shortYum;
       this.setCustomerExpr(c, 'spicy');
     } else {
       c.reactMode = 'yum';
-      c.reactTimer = 5.0;
+      c.reactTimer = 4.8;
       c.reactQuote = wokHei ? '🔥 锅气绝了!' : recipe.shortYum;
       this.setCustomerExpr(c, 'yum');
     }
@@ -1085,9 +1345,11 @@ export class RestaurantSimulation {
 
   public getHudState(): GameHudState {
     const p = Math.min(1, this.dayTime / this.dayDuration);
-    const totalMins = Math.floor(11.5 * 60 + p * 10 * 60); // 11:30 -> 21:30
+    const totalMins = Math.floor(11.5 * 60 + p * 10 * 60);
     const hh = String(Math.floor(totalMins / 60)).padStart(2, '0');
     const mm = String(Math.floor((totalMins % 60) / 5) * 5).padStart(2, '0');
+    const maxWoks = this.upgrades.kitchenUpgraded ? 2 : 1;
+    const freeWoks = this.woks.slice(0, maxWoks).filter((w) => !w.order).length;
     return {
       mode: this.mode,
       day: this.day,
@@ -1098,9 +1360,17 @@ export class RestaurantSimulation {
       localRep: Math.round(this.localRep),
       servedToday: this.dayServed,
       wokHeiToday: this.dayWokHei,
-      queueCount: this.kitchenQueue.length,
+      cleanPlates: this.cleanPlates,
+      maxPlates: this.maxPlates,
+      dirtyPlates: this.dirtyPlates,
+      stock: { ...this.stock },
+      market: this.market,
+      pendingTickets: [...this.pendingTickets],
+      selectedTicketId: this.selectedTicketId,
+      freeWoks,
       passCount: this.passDishes.length,
       dayOver: this.dayOver,
+      prepPhase: this.prepPhase,
       summary: this.lastSummary,
     };
   }
@@ -1110,17 +1380,46 @@ export class RestaurantSimulation {
     const maxWoks = this.upgrades.kitchenUpgraded ? 2 : 1;
     const [swStart, swEnd] = this.getSweetSpot();
 
-    // 1. Wok Stove Action Badges (Interactive Wok-Hei Timing!)
+    // 1. 3D Stainless Fridge Restock Station (shows when any stock is <= 2!)
+    const lowStockCount = (Object.keys(this.stock) as StockKey[]).filter((k) => this.stock[k] <= 2).length;
+    const emptyStock = (Object.keys(this.stock) as StockKey[]).some((k) => this.stock[k] === 0);
+    if (lowStockCount > 0 && !this.upgrades.autoRestock) {
+      list.push({
+        id: 'station_fridge',
+        worldPos: new THREE.Vector3(-4.35, 2.38, -3.40),
+        icon: '🧊',
+        text: emptyStock ? '断货! 补料' : `补料 (${lowStockCount})`,
+        mood: emptyStock ? 'urgent' : 'action',
+        action: { kind: 'restock_fridge' },
+        visible: true,
+      });
+    }
+
+    // 2. 3D Double-Basin Sink Dishwashing Station!
+    if (this.dirtyPlates > 0 && !this.upgrades.dishwasher) {
+      const noClean = this.cleanPlates === 0;
+      list.push({
+        id: 'station_sink',
+        worldPos: new THREE.Vector3(-2.95, 1.56, -3.55),
+        icon: '🫧',
+        text: noClean ? `快洗碗! (${this.dirtyPlates})` : `洗碗 (${this.dirtyPlates})`,
+        mood: noClean ? 'urgent' : 'action',
+        action: { kind: 'wash_sink' },
+        visible: true,
+      });
+    }
+
+    // 3. Wok Stove Interactive Heat Timing Bars!
     for (let i = 0; i < maxWoks; i++) {
       const w = this.woks[i];
       if (w.order) {
         const inSweet = w.progress >= swStart && w.progress <= swEnd;
-        const burning = w.progress > 1.02;
+        const burning = w.progress > 1.04;
         list.push({
           id: `wok_${i}`,
           worldPos: w.worldPos.clone(),
-          icon: burning ? '💨' : inSweet ? '🔥' : w.order.recipe.icon,
-          text: burning ? '快糊! 点起锅' : inSweet ? '点我抢锅气!' : `${w.order.recipe.name}`,
+          icon: burning ? '💨' : inSweet ? '🔥' : w.order.cookedRecipe.icon,
+          text: burning ? '快糊! 点起锅' : inSweet ? '点我抢锅气!' : w.order.cookedRecipe.name,
           mood: burning ? 'urgent' : inSweet ? 'gold' : 'action',
           action: { kind: 'wok_interact', wokIndex: i },
           progress: Math.min(1, w.progress),
@@ -1128,31 +1427,25 @@ export class RestaurantSimulation {
           inSweetSpot: inSweet,
           visible: true,
         });
-      } else if (this.kitchenQueue.length > 0) {
-        const nextOrd = this.kitchenQueue[0];
-        list.push({
-          id: `wok_${i}`,
-          worldPos: w.worldPos.clone(),
-          icon: '🔥',
-          text: `开炒 · ${nextOrd.recipe.name}`,
-          mood: 'action',
-          action: { kind: 'wok_interact', wokIndex: i },
-          visible: true,
-        });
       }
     }
 
-    // 2. Pass-Through Counter Ready Dish Badge
+    // 4. Pass-Through Counter Ready Dish Badge
     if (this.passDishes.length > 0 && this.waiterState === 'idle') {
       const top = this.passDishes[0];
       const isTakeout = top.order.targetType === 'takeout';
+      const blockedByPlates = !isTakeout && this.cleanPlates <= 0;
       list.push({
         id: 'pass_serve',
         worldPos: new THREE.Vector3(-0.75, 1.56, -1.25),
-        icon: isTakeout ? '🛵' : '🍽️',
-        text: isTakeout ? '交外卖' : `上菜 · ${top.order.tableIndex + 1}号桌`,
-        subtext: top.wokHei ? '🔥锅气' : undefined,
-        mood: 'serve',
+        icon: blockedByPlates ? '🫧' : isTakeout ? '🛵' : '🍽️',
+        text: blockedByPlates
+          ? '缺干净盘!'
+          : isTakeout
+          ? '交外卖'
+          : `上菜 · ${top.order.tableIndex + 1}号桌`,
+        subtext: top.wokHei && top.order.matched ? '🔥锅气' : !top.order.matched ? '⚠️错单' : undefined,
+        mood: blockedByPlates ? 'urgent' : 'serve',
         action: isTakeout
           ? { kind: 'takeout_serve', passId: top.id }
           : { kind: 'serve_pass', passId: top.id },
@@ -1160,7 +1453,7 @@ export class RestaurantSimulation {
       });
     }
 
-    // 3. Table Checkout Badges (Dirty dishes + gold coins!)
+    // 5. Table Checkout Badges
     for (const [tIdx, ck] of this.checkouts.entries()) {
       const slot = this.diorama.tableSlots[tIdx];
       list.push({
@@ -1175,28 +1468,41 @@ export class RestaurantSimulation {
       });
     }
 
-    // 4. Customer Order / Waiting / Reaction Badges (Ultra-short text!)
+    // 6. Customer Pure-Icon Formula Orders + Hot Tea Rescue Button!
     for (const c of this.customers) {
       if (c.state === 'ready_order') {
         const ratio = Math.max(0, c.patience / c.maxPatience);
+        const formula = getRecipeFormulaIcons(c.recipe);
+        const needTea = !c.teaServed && ratio < 0.62 && !this.upgrades.teaDispenser;
         list.push({
           id: `ord_${c.id}`,
           worldPos: new THREE.Vector3(c.rig.root.position.x, 1.72, c.rig.root.position.z),
-          icon: c.recipe.icon,
-          text: `接单 · ${c.recipe.name}`,
+          icon: '📝',
+          text: formula,
+          subtext: c.recipe.name,
           mood: ratio < 0.35 ? 'urgent' : 'action',
           action: { kind: 'take_order', tableIndex: c.tableIndex },
+          secondaryAction: needTea
+            ? { label: '🍵续茶', action: { kind: 'pour_tea', tableIndex: c.tableIndex } }
+            : undefined,
           progress: ratio,
           visible: true,
         });
       } else if (c.state === 'waiting_food') {
         const ratio = Math.max(0, c.patience / c.maxPatience);
+        const formula = getRecipeFormulaIcons(c.recipe);
+        const needTea = !c.teaServed && ratio < 0.62 && !this.upgrades.teaDispenser;
+        const tkt = this.pendingTickets.find((t) => t.targetType === 'table' && t.tableIndex === c.tableIndex);
         list.push({
           id: `wait_${c.id}`,
           worldPos: new THREE.Vector3(c.rig.root.position.x, 1.66, c.rig.root.position.z),
           icon: c.recipe.icon,
-          text: `等 ${c.recipe.name}`,
-          mood: ratio < 0.3 ? 'urgent' : 'normal',
+          text: formula,
+          mood: ratio < 0.32 ? 'urgent' : 'normal',
+          action: tkt ? { kind: 'select_ticket', ticketId: tkt.id } : undefined,
+          secondaryAction: needTea
+            ? { label: '🍵续茶', action: { kind: 'pour_tea', tableIndex: c.tableIndex } }
+            : undefined,
           progress: ratio,
           visible: true,
         });
@@ -1212,16 +1518,17 @@ export class RestaurantSimulation {
       }
     }
 
-    // 5. Delivery Courier Badge
+    // 7. Delivery Courier Badge
     if (this.courierState === 'needs_accept' && this.courierOrder) {
       list.push({
         id: 'courier_accept',
         worldPos: new THREE.Vector3(this.courierRig.root.position.x, 1.95, this.courierRig.root.position.z),
         icon: '🛵',
-        text: `外卖 · ${this.courierOrder.name}`,
+        text: getRecipeFormulaIcons(this.courierOrder),
+        subtext: '外卖',
         mood: 'action',
         action: { kind: 'takeout_accept' },
-        progress: Math.max(0, this.courierPatience / 28),
+        progress: Math.max(0, this.courierPatience / 30),
         visible: true,
       });
     } else if (this.courierState === 'waiting_food' && this.courierOrder) {
@@ -1229,9 +1536,9 @@ export class RestaurantSimulation {
         id: 'courier_wait',
         worldPos: new THREE.Vector3(this.courierRig.root.position.x, 1.92, this.courierRig.root.position.z),
         icon: '🛵',
-        text: `等 ${this.courierOrder.name}`,
+        text: getRecipeFormulaIcons(this.courierOrder),
         mood: 'normal',
-        progress: Math.max(0, this.courierPatience / 32),
+        progress: Math.max(0, this.courierPatience / 36),
         visible: true,
       });
     }
@@ -1240,9 +1547,8 @@ export class RestaurantSimulation {
   }
 
   public update(dt: number, active: boolean) {
-    if (!active) return;
+    if (!active || this.prepPhase) return;
 
-    // Update floating popups
     for (let i = this.popups.length - 1; i >= 0; i--) {
       this.popups[i].age += dt;
       this.popups[i].worldPos.y += dt * 0.45;
@@ -1251,7 +1557,6 @@ export class RestaurantSimulation {
 
     if (this.wokBurstTimer > 0) this.wokBurstTimer = Math.max(0, this.wokBurstTimer - dt);
 
-    // Day clock progression in service mode
     if (this.mode === 'service' && !this.dayOver) {
       this.dayTime += dt;
       if (this.dayTime >= this.dayDuration) {
@@ -1260,6 +1565,7 @@ export class RestaurantSimulation {
       }
     }
 
+    this.updateAutomations(dt);
     this.updateWoksAndChef(dt);
     this.updateWaiter(dt);
     this.updateCourier(dt);
@@ -1267,19 +1573,77 @@ export class RestaurantSimulation {
     this.updateDoor(dt);
   }
 
+  private updateAutomations(dt: number) {
+    // 1. Auto-Dishwasher upgrade OR showcase mode
+    if ((this.upgrades.dishwasher || this.mode === 'showcase') && this.dirtyPlates > 0) {
+      this.autoWashTimer += dt;
+      if (this.autoWashTimer >= 2.0) {
+        this.autoWashTimer = 0;
+        this.dirtyPlates -= 1;
+        this.cleanPlates = Math.min(this.maxPlates, this.cleanPlates + 1);
+      }
+    }
+
+    // 2. Auto-Restock Kitchen Helper upgrade OR showcase mode
+    if (this.upgrades.autoRestock || this.mode === 'showcase') {
+      for (const k of Object.keys(this.stock) as StockKey[]) {
+        if (this.stock[k] <= 0) {
+          this.stock[k] += 5;
+          if (this.mode === 'service') {
+            const cost = Math.min(this.cash, 4);
+            this.cash -= cost;
+            this.dayStockSpent += cost;
+          }
+        }
+      }
+    }
+
+    // 3. Auto Hot-Tea Dispenser upgrade
+    if (this.upgrades.teaDispenser) {
+      for (const c of this.customers) {
+        if (!c.teaServed && (c.state === 'ready_order' || c.state === 'waiting_food')) {
+          if (c.patience / c.maxPatience < 0.42) {
+            c.teaServed = true;
+            c.patience = Math.min(c.maxPatience, c.patience + c.maxPatience * 0.45);
+          }
+        }
+      }
+    }
+
+    // 4. Showcase auto-mode seamlessly assembles pending tickets
+    if (this.mode === 'showcase' && this.pendingTickets.length > 0) {
+      const tkt = this.pendingTickets[0];
+      this.cookAssembledDish(tkt.id, tkt.recipe.base, tkt.recipe.twist, tkt.recipe.method);
+    }
+  }
+
   private finishDay() {
     this.dayOver = true;
     const rent = 35 + (this.day - 1) * 10;
     this.cash = Math.max(0, this.cash - rent);
+
+    // End-of-day fresh ingredient spoilage (~35% leftover decays so morning prep matters!)
+    let spoiled = 0;
+    for (const k of Object.keys(this.stock) as StockKey[]) {
+      const decay = Math.floor(this.stock[k] * 0.35);
+      if (decay > 0) {
+        this.stock[k] -= decay;
+        spoiled += decay;
+      }
+    }
+
     this.lastSummary = {
       day: this.day,
       served: this.dayServed,
       wokHei: this.dayWokHei,
+      wrongCount: this.dayWrong,
       missed: this.dayMissed,
       grossRevenue: this.dayGross,
       tips: this.dayTips,
+      stockSpent: this.dayStockSpent,
+      spoiledUnits: spoiled,
       rent,
-      netProfit: this.dayGross + this.dayTips - rent,
+      netProfit: this.dayGross + this.dayTips - rent - this.dayStockSpent,
       cashAfter: this.cash,
       tradRep: Math.round(this.tradRep),
       localRep: Math.round(this.localRep),
@@ -1300,12 +1664,11 @@ export class RestaurantSimulation {
       const w = this.woks[i];
       if (!w.order) continue;
       cookingAny = true;
-      w.progress += dt / w.order.recipe.cookSec;
+      w.progress += dt / w.order.cookedRecipe.cookSec;
 
       if (this.mode === 'showcase' && w.progress >= 0.76) {
         this.plateFromWok(w, true, false);
       } else if (w.progress >= 1.32) {
-        // Auto-salvage if player forgot it completely so queue never deadlocks
         this.plateFromWok(w, false, true);
       }
     }
@@ -1344,19 +1707,22 @@ export class RestaurantSimulation {
       );
     } else if (this.waiterState === 'delivering') {
       applySkinnedPose(this.waiterRig, 'carry_walk', this.waiterPhase, dt);
-      if (moveAlongPath(pos, this.waiterRot, this.waiterPath, this.waiterWpIdx, 2.35, dt)) {
-        // Place real 3D dish on customer's table!
+      if (moveAlongPath(pos, this.waiterRot, this.waiterPath, this.waiterWpIdx, 2.4, dt)) {
         if (this.waiterDelivery) {
           const tIdx = this.waiterDelivery.order.tableIndex;
-          const recipe = this.waiterDelivery.order.recipe;
-          this.diorama.placeDishOnTable(tIdx, recipe.id, { recipe });
+          const actual = this.waiterDelivery.order.cookedRecipe;
+          const matched = this.waiterDelivery.order.matched;
+          this.diorama.placeDishOnTable(tIdx, actual.id, { recipe: actual });
           const guest = this.customers.find((c) => c.tableIndex === tIdx && c.state === 'waiting_food');
           if (guest) {
             guest.state = 'eating';
-            guest.timer = 7.5;
+            guest.timer = 7.0;
             guest.servedWokHei = this.waiterDelivery.wokHei;
             guest.servedBurnt = this.waiterDelivery.burnt;
-            this.applyEatingReaction(guest, recipe, this.waiterDelivery.wokHei, this.waiterDelivery.burnt);
+            guest.servedMatched = matched;
+            guest.servedActual = actual;
+            if (!matched) this.dayWrong += 1;
+            this.applyEatingReaction(guest, actual, this.waiterDelivery.wokHei, this.waiterDelivery.burnt, matched);
           }
         }
         this.waiterTray.visible = false;
@@ -1370,7 +1736,7 @@ export class RestaurantSimulation {
       this.waiterRig.root.rotation.y = this.waiterRot.value;
     } else {
       applySkinnedPose(this.waiterRig, 'walk', this.waiterPhase, dt);
-      if (moveAlongPath(pos, this.waiterRot, this.waiterPath, this.waiterWpIdx, 2.35, dt)) {
+      if (moveAlongPath(pos, this.waiterRot, this.waiterPath, this.waiterWpIdx, 2.4, dt)) {
         this.waiterState = 'idle';
       }
       this.waiterRig.root.rotation.y = this.waiterRot.value;
@@ -1396,7 +1762,7 @@ export class RestaurantSimulation {
       applySkinnedPose(this.courierRig, 'walk', this.courierPhase, dt);
       if (moveAlongPath(pos, this.courierRot, this.courierPath, this.courierWpIdx, 1.85, dt)) {
         this.courierState = 'needs_accept';
-        this.courierPatience = this.upgrades.takeoutUpgraded ? 34 : 26;
+        this.courierPatience = this.upgrades.takeoutUpgraded ? 36 : 28;
       }
       this.courierRig.root.rotation.y = this.courierRot.value;
     } else if (this.courierState === 'needs_accept' || this.courierState === 'waiting_food') {
@@ -1413,6 +1779,7 @@ export class RestaurantSimulation {
           this.dayMissed += 1;
           this.localRep = Math.max(0, this.localRep - 2);
           sfx.warnBuzz();
+          this.pendingTickets = this.pendingTickets.filter((t) => t.targetType !== 'takeout');
           this.courierPath = [V(2.35, 3.02), V(-2.65, 3.02), V(-4.45, 2.65), V(-6.15, 2.65), V(-6.15, -3.5)];
           this.courierWpIdx.value = 0;
           this.courierState = 'leaving';
@@ -1422,7 +1789,7 @@ export class RestaurantSimulation {
       applySkinnedPose(this.courierRig, 'walk', this.courierPhase, dt);
       if (moveAlongPath(pos, this.courierRot, this.courierPath, this.courierWpIdx, 1.85, dt)) {
         this.courierState = 'outside';
-        this.courierTimer = 15.0;
+        this.courierTimer = this.market.boostTakeout ? 9.5 : 16.0;
         this.courierBag.visible = false;
       }
       this.courierRig.root.rotation.y = this.courierRot.value;
@@ -1459,6 +1826,7 @@ export class RestaurantSimulation {
             c.tableIndex = freeTable;
             c.seatIndex = 0;
             c.recipe = this.pickRecipeFor(c);
+            c.teaServed = false;
             c.waypoints = this.buildEnterPath(freeTable, 0);
             c.wpIdx.value = 0;
             pos.set(-6.15, -0.04, 0.8 + (Math.random() - 0.5) * 1.4);
@@ -1476,8 +1844,9 @@ export class RestaurantSimulation {
           c.rotY.value = seat.chairRotY;
           c.rig.root.rotation.y = seat.chairRotY;
           c.state = 'ready_order';
-          c.maxPatience = 34;
-          c.patience = 34;
+          c.maxPatience = 40;
+          c.patience = 40;
+          c.teaServed = false;
         }
         c.rig.root.rotation.y = c.rotY.value;
       } else if (c.state === 'ready_order') {
@@ -1489,9 +1858,7 @@ export class RestaurantSimulation {
           this.handleAction({ kind: 'take_order', tableIndex: c.tableIndex });
         } else {
           c.patience -= dt;
-          if (c.patience <= 0) {
-            this.customerWalkout(c);
-          }
+          if (c.patience <= 0) this.customerWalkout(c);
         }
       } else if (c.state === 'waiting_food') {
         const seat = this.diorama.tableSlots[c.tableIndex].seats[c.seatIndex];
@@ -1500,10 +1867,8 @@ export class RestaurantSimulation {
 
         if (this.mode === 'service') {
           c.patience -= dt;
-          if (c.patience < 10) this.setCustomerExpr(c, 'shock');
-          if (c.patience <= 0) {
-            this.customerWalkout(c);
-          }
+          if (c.patience < 11) this.setCustomerExpr(c, 'shock');
+          if (c.patience <= 0) this.customerWalkout(c);
         }
       } else if (c.state === 'eating') {
         c.timer -= dt;
@@ -1516,7 +1881,7 @@ export class RestaurantSimulation {
             if (c.reactMode === 'shock') {
               c.reactMode = c.reactNextMode;
               c.reactQuote = c.reactNextQuote;
-              c.reactTimer = 4.2;
+              c.reactTimer = 3.8;
               this.setCustomerExpr(c, c.reactMode === 'spicy' ? 'spicy' : 'yum');
             } else {
               c.reactMode = 'none';
@@ -1530,19 +1895,35 @@ export class RestaurantSimulation {
         applySkinnedPose(c.rig, sitPose, c.phase, dt);
 
         if (c.timer <= 0) {
-          // Customer finishes meal -> leaves dirty dishes + gold bill on table!
-          const base = c.recipe.price;
+          const actual = c.servedActual;
+          let base = actual.price;
+          if (this.market.boostFusion && actual.isFusion) base += 3;
           let tip = 2;
-          if (c.servedWokHei) tip += Math.round(base * 0.35);
-          if (this.upgrades.bistroChairs) tip += Math.round(base * 0.15);
-          if (c.servedBurnt || c.recipe.isDarkCuisine) tip = 0;
 
-          // Update dual neighborhood reputation!
-          if (!c.servedBurnt && !c.recipe.isDarkCuisine) {
-            if (c.recipe.tradScore >= 4) this.tradRep = Math.min(100, this.tradRep + (c.servedWokHei ? 3 : 2));
-            if (c.recipe.localScore >= 4) this.localRep = Math.min(100, this.localRep + (c.servedWokHei ? 3 : 2));
+          if (!c.servedMatched) {
+            if (c.prefersFusion && actual.isFusion && !actual.isDarkCuisine) {
+              base = Math.round(base * 0.85);
+              tip = 1;
+            } else {
+              base = Math.round(base * 0.5);
+              tip = 0;
+            }
+          } else {
+            if (c.servedWokHei) tip += Math.round(base * 0.35);
+            if (this.upgrades.bistroChairs) tip += Math.round(base * 0.15);
+            if (this.market.boostSpicyTip && (actual.base === 'mapo' || actual.base === 'kung_pao')) {
+              tip += Math.round(base * 0.35);
+            }
+            if (c.servedBurnt || actual.isDarkCuisine) tip = 0;
+          }
+
+          if (c.servedMatched && !c.servedBurnt && !actual.isDarkCuisine) {
+            const tradGain = this.market.boostTrad ? 4 : 2;
+            if (actual.tradScore >= 4) this.tradRep = Math.min(100, this.tradRep + tradGain);
+            if (actual.localScore >= 4) this.localRep = Math.min(100, this.localRep + (c.servedWokHei ? 3 : 2));
           } else {
             this.tradRep = Math.max(0, this.tradRep - 2);
+            this.localRep = Math.max(0, this.localRep - 1);
           }
 
           this.diorama.placeDirtyDishesOnTable(c.tableIndex);
@@ -1550,7 +1931,7 @@ export class RestaurantSimulation {
             tableIndex: c.tableIndex,
             amount: base,
             tip,
-            wokHei: c.servedWokHei,
+            wokHei: c.servedWokHei && c.servedMatched,
           });
 
           if (this.mode === 'showcase') {
@@ -1567,7 +1948,7 @@ export class RestaurantSimulation {
         applySkinnedPose(c.rig, 'walk', c.phase, dt);
         if (moveAlongPath(pos, c.rotY, c.waypoints, c.wpIdx, 1.55, dt)) {
           c.state = 'outside';
-          c.timer = 3.5 + Math.random() * 4.5;
+          c.timer = 3.5 + Math.random() * 4.0;
         }
         c.rig.root.rotation.y = c.rotY.value;
       }
@@ -1584,8 +1965,12 @@ export class RestaurantSimulation {
       '等太久走了!',
       'red'
     );
-    // Drop any pending kitchen order for this table
-    this.kitchenQueue = this.kitchenQueue.filter((o) => o.tableIndex !== c.tableIndex);
+    this.pendingTickets = this.pendingTickets.filter(
+      (t) => !(t.targetType === 'table' && t.tableIndex === c.tableIndex)
+    );
+    if (this.selectedTicketId && !this.pendingTickets.some((t) => t.id === this.selectedTicketId)) {
+      this.selectedTicketId = this.pendingTickets[0]?.id ?? null;
+    }
     c.waypoints = this.buildExitPath(c.tableIndex);
     c.wpIdx.value = 0;
     c.state = 'leaving';

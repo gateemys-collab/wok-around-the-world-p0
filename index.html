@@ -23,7 +23,7 @@
         </div>
       </div>
 
-      <!-- Top-Left: Compact Live Game HUD (Day, Clock, Cash, Dual Rep) -->
+      <!-- Top-Left: Compact Live Game HUD (Day, Clock, Cash, Dual Rep, Clean Plates, Market Trend) -->
       <header class="hud-top-left">
         <div class="store-pill">
           <span class="store-seal" aria-hidden="true">福</span>
@@ -39,22 +39,29 @@
               <span class="sep">·</span>
               <span title="本地街区人气">🗽 <b id="hud-local">58</b></span>
               <span class="sep">·</span>
-              <span title="今日出单">🍽️ <b id="hud-served">0</b></span>
+              <span id="hud-plates-wrap" title="洁净餐盘 / 总餐盘（不足时点3D水槽洗盘）">🍽️ <b id="hud-plates">5/6</b></span>
               <span class="sep">·</span>
+              <span title="今日出单">🧾 <b id="hud-served">0</b></span>
+              <span class="sep perf-sep">·</span>
               <span id="hud-perf-mini">60 FPS</span>
             </div>
           </div>
         </div>
+        <button class="market-chip" id="hud-market" title="今日纽约行情（点击打开备货）">
+          <span id="hud-market-icon">🧀</span>
+          <span id="hud-market-text">芝士半价 · 融合热卖</span>
+        </button>
       </header>
 
       <!-- Top-Right: Compact Controls -->
       <div class="hud-top-right">
         <div class="pill-group" role="group" aria-label="玩法模式">
-          <button class="pill-btn active" id="btn-mode-service" title="手动接单、抢锅气、端菜收钱">🍳 经营</button>
+          <button class="pill-btn active" id="btn-mode-service" title="手动配料下锅、抢锅气、洗盘续茶">🍳 经营</button>
           <button class="pill-btn" id="btn-mode-showcase" title="自动营业轻松观赏">👀 自动</button>
         </div>
 
-        <div class="pill-group" role="group" aria-label="日夜光影">
+        <div class="pill-group" role="group" aria-label="备货与日夜">
+          <button class="pill-btn" id="btn-open-prep" title="今日行情 / 食材进货 / 勾选菜单">📦 备货</button>
           <button class="pill-btn active" id="btn-day" title="白天自然光">☀️</button>
           <button class="pill-btn" id="btn-night" title="夜晚暖光">🌙</button>
         </div>
@@ -94,12 +101,36 @@
         </button>
         <button class="dock-btn" data-tab="biz">
           <span class="dock-icon">📋</span>
-          <span class="dock-label">今日菜单</span>
+          <span class="dock-label">菜单</span>
         </button>
       </nav>
 
       <!-- Floating Restore Button when in Clean View Mode -->
       <button id="btn-exit-clean" class="exit-clean-btn hidden">恢复界面</button>
+
+      <!-- Pre-Shift NYC Market Brief, Inventory Stocking & Menu Curation Modal -->
+      <div id="prep-modal" class="day-modal hidden" role="dialog" aria-modal="true" aria-label="开市行情与备货">
+        <div class="receipt-card prep-card">
+          <div class="receipt-head">
+            <span class="store-seal">货</span>
+            <div style="flex:1">
+              <h2 id="prep-title">第 1 天 · 备货与行情</h2>
+              <div class="rcpt-sub">NYC MARKET BRIEF · FRESH STOCK</div>
+            </div>
+            <span class="cash-chip" id="prep-cash">$35</span>
+            <button class="drawer-close" id="btn-prep-close" title="关闭">✕</button>
+          </div>
+          <div class="prep-market-banner" id="prep-market-banner">
+            <span class="prep-mkt-icon" id="prep-mkt-icon">🧀</span>
+            <strong id="prep-mkt-text">芝士半价 · 融合热卖</strong>
+          </div>
+          <div class="prep-section-title">新鲜食材进货（打烊未用完约损耗 35%）</div>
+          <div class="prep-stock-list" id="prep-stock-list"></div>
+          <div class="prep-section-title">今日在售菜单（点选上下架，至少保留 2 道）</div>
+          <div class="prep-menu-chips" id="prep-menu-chips"></div>
+          <button class="action-btn prep-launch-btn" id="btn-launch-day">▶ 开门营业</button>
+        </div>
+      </div>
 
       <!-- End-of-Day Settlement Receipt Modal -->
       <div id="day-modal" class="day-modal hidden" role="dialog" aria-modal="true">
@@ -116,6 +147,8 @@
             <div class="rcpt-line"><span>🔥 黄金锅气</span><b id="rcpt-wokhei">0 次</b></div>
             <div class="rcpt-line"><span>餐费收入</span><b id="rcpt-gross">+$0</b></div>
             <div class="rcpt-line"><span>小费奖金</span><b id="rcpt-tips">+$0</b></div>
+            <div class="rcpt-line neg"><span>食材进货</span><b id="rcpt-stock">-$0</b></div>
+            <div class="rcpt-line neg"><span>余料损耗</span><b id="rcpt-spoil">0 份</b></div>
             <div class="rcpt-line neg"><span>纽约店租</span><b id="rcpt-rent">-$35</b></div>
             <div class="rcpt-divider"></div>
             <div class="rcpt-line total"><span>本日净收</span><b id="rcpt-net">$0</b></div>
@@ -129,7 +162,7 @@
             <button class="seg-btn" id="btn-rcpt-lab">🧪 研发新菜</button>
             <button class="seg-btn" id="btn-rcpt-shop">🏪 扩店升级</button>
           </div>
-          <button class="action-btn" id="btn-next-day">▶ 开启第 2 天营业</button>
+          <button class="action-btn" id="btn-next-day">📦 明日进货准备 →</button>
         </div>
       </div>
 
@@ -268,10 +301,21 @@
         </div>
       </aside>
 
-      <!-- Compact Action Hint -->
-      <div class="controls-hint" id="controls-hint">
-        点餐桌接单 · 点灶台抢锅气 · 点出餐口上菜 · 点金币收钱清桌
-      </div>
+      <!-- Bottom-Center: Compact Tactile Kitchen Assembly Bar -->
+      <section id="kitchen-bar" class="kitchen-bar" aria-label="配料下锅台">
+        <div class="kb-top-row">
+          <div class="kb-tickets" id="kb-tickets"></div>
+          <div class="kb-preview" id="kb-preview">🍗🔥</div>
+        </div>
+        <div class="kb-controls-row">
+          <div class="kb-group" id="kb-base" title="选主料"></div>
+          <span class="kb-div" aria-hidden="true"></span>
+          <div class="kb-group" id="kb-twist" title="加配料"></div>
+          <span class="kb-div" aria-hidden="true"></span>
+          <div class="kb-group" id="kb-method" title="选火候"></div>
+          <button class="kb-fire-btn" id="btn-fire-wok" title="按所选配料下锅 (Enter)">🔥 下锅</button>
+        </div>
+      </section>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

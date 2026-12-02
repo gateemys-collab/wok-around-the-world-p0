@@ -10,11 +10,16 @@ import {
   FUSION_BASES,
   FUSION_METHODS,
   FUSION_TWISTS,
+  STOCK_CATALOG,
   evaluateFusionRecipe,
+  getBaseStockKey,
+  getRecipeFormulaIcons,
+  getTwistStockKey,
   type BaseKind,
   type DishId,
   type MethodKind,
   type RecipeDef,
+  type StockKey,
   type TwistKind,
 } from './scene/dishes';
 import { AmbientEffects } from './scene/effects';
@@ -244,8 +249,14 @@ async function bootstrap() {
   const hudDayFill = document.getElementById('hud-day-fill')!;
   const hudTrad = document.getElementById('hud-trad')!;
   const hudLocal = document.getElementById('hud-local')!;
+  const hudPlates = document.getElementById('hud-plates')!;
+  const hudPlatesWrap = document.getElementById('hud-plates-wrap')!;
   const hudServed = document.getElementById('hud-served')!;
   const hudPerfMini = document.getElementById('hud-perf-mini')!;
+  const hudMarket = document.getElementById('hud-market')!;
+  const hudMarketIcon = document.getElementById('hud-market-icon')!;
+  const hudMarketText = document.getElementById('hud-market-text')!;
+  const btnOpenPrep = document.getElementById('btn-open-prep')!;
 
   const setTimeMode = (mode: TimeMode, instant = false) => {
     lighting.setMode(mode, instant);
@@ -261,6 +272,7 @@ async function bootstrap() {
 
   const setPlayMode = (m: 'service' | 'showcase') => {
     simulation.mode = m;
+    document.body.classList.toggle('showcase-mode', m === 'showcase');
     btnModeService.classList.toggle('active', m === 'service');
     btnModeShowcase.classList.toggle('active', m === 'showcase');
   };
@@ -474,6 +486,13 @@ async function bootstrap() {
       apply: () => diorama.setTakeoutUpgrade(true),
     },
     {
+      key: 'teaDispenser',
+      title: '🍵 自动保温茶桶',
+      effect: '耐心偏低自动续茶 · 解放双手',
+      cost: 60,
+      apply: () => {},
+    },
+    {
       key: 'kitchenUpgraded',
       title: '三头猛火灶＋保温桥',
       effect: '双锅并行炒菜 · 更大锅气区',
@@ -481,11 +500,29 @@ async function bootstrap() {
       apply: () => diorama.setKitchenTier('upgraded'),
     },
     {
+      key: 'dishwasher',
+      title: '🫧 商用洗碗机',
+      effect: '脏盘自动洗净 · 告别卡盘',
+      cost: 70,
+      apply: () => {},
+    },
+    {
+      key: 'autoRestock',
+      title: '🤖 帮厨自动补货',
+      effect: '断货自动从冰箱补料',
+      cost: 75,
+      apply: () => {},
+    },
+    {
       key: 'expandedTables',
       title: '扩建第 6 张餐桌',
-      effect: '客容 +2 · 翻台更快',
+      effect: '客容 +2 · 餐盘上限 +3',
       cost: 80,
-      apply: () => diorama.setExpansion(true),
+      apply: () => {
+        diorama.setExpansion(true);
+        simulation.maxPlates = 9;
+        simulation.cleanPlates += 3;
+      },
     },
   ];
 
@@ -565,11 +602,223 @@ async function bootstrap() {
     for (const r of simulation.activeMenu) {
       const row = document.createElement('div');
       row.className = 'menu-line';
-      row.innerHTML = `<span>${r.icon} ${r.name}${r.isFusion ? ` <em>${r.verdict}</em>` : ''}</span><b>$${r.price}</b>`;
+      row.innerHTML = `<span>${r.icon} ${r.name} <small style="opacity:.7">${getRecipeFormulaIcons(r)}</small>${r.isFusion ? ` <em>${r.verdict}</em>` : ''}</span><b>$${r.price}</b>`;
       activeMenuList.appendChild(row);
     }
   };
   renderActiveMenuList();
+
+  // =========================================================
+  // COMPACT TACTILE KITCHEN ASSEMBLY BAR (#kitchen-bar)
+  // =========================================================
+  let kbBase: BaseKind = 'kung_pao';
+  let kbTwist: TwistKind = 'classic';
+  let kbMethod: MethodKind = 'wok';
+
+  const kbTicketsEl = document.getElementById('kb-tickets')!;
+  const kbPreviewEl = document.getElementById('kb-preview')!;
+  const kbBaseEl = document.getElementById('kb-base')!;
+  const kbTwistEl = document.getElementById('kb-twist')!;
+  const kbMethodEl = document.getElementById('kb-method')!;
+  const btnFireWok = document.getElementById('btn-fire-wok') as HTMLButtonElement;
+
+  const kbStockButtons: Array<{ btn: HTMLButtonElement; tag: HTMLSpanElement; stockKey: StockKey }> = [];
+
+  const refreshAssemblySelection = () => {
+    kbBaseEl.querySelectorAll<HTMLButtonElement>('.kb-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.val === kbBase);
+    });
+    kbTwistEl.querySelectorAll<HTMLButtonElement>('.kb-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.val === kbTwist);
+    });
+    kbMethodEl.querySelectorAll<HTMLButtonElement>('.kb-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.val === kbMethod);
+    });
+
+    const bIcon = FUSION_BASES.find((x) => x.id === kbBase)?.icon ?? '🍗';
+    const tIcon = FUSION_TWISTS.find((x) => x.id === kbTwist)?.icon ?? '✨';
+    const mIcon = FUSION_METHODS.find((x) => x.id === kbMethod)?.icon ?? '🔥';
+    const formula = kbTwist === 'classic' ? `${bIcon}${mIcon}` : `${bIcon}+${tIcon}${mIcon}`;
+
+    const st = simulation.getHudState();
+    const selTicket =
+      st.pendingTickets.find((t) => t.id === st.selectedTicketId) ?? st.pendingTickets[0] ?? null;
+    const isMatch =
+      !!selTicket &&
+      selTicket.recipe.base === kbBase &&
+      selTicket.recipe.twist === kbTwist &&
+      selTicket.recipe.method === kbMethod;
+
+    kbPreviewEl.textContent = isMatch ? `✓ ${formula}` : formula;
+    kbPreviewEl.classList.toggle('match', isMatch);
+    btnFireWok.disabled = st.pendingTickets.length === 0 || st.freeWoks === 0;
+  };
+
+  FUSION_BASES.forEach((b, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'kb-btn';
+    btn.dataset.val = b.id;
+    btn.title = `${b.label}（主料）`;
+    const tag = document.createElement('span');
+    tag.className = 'stock-tag';
+    btn.append(document.createTextNode(b.icon), tag);
+    btn.addEventListener('click', () => {
+      kbBase = b.id;
+      sfx.ingredientPlop(idx);
+      refreshAssemblySelection();
+    });
+    kbBaseEl.appendChild(btn);
+    kbStockButtons.push({ btn, tag, stockKey: getBaseStockKey(b.id) });
+  });
+
+  FUSION_TWISTS.forEach((t, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'kb-btn';
+    btn.dataset.val = t.id;
+    btn.title = `${t.label}（配料）`;
+    const sk = getTwistStockKey(t.id);
+    if (sk) {
+      const tag = document.createElement('span');
+      tag.className = 'stock-tag';
+      btn.append(document.createTextNode(t.icon), tag);
+      kbStockButtons.push({ btn, tag, stockKey: sk });
+    } else {
+      btn.textContent = t.icon;
+    }
+    btn.addEventListener('click', () => {
+      kbTwist = t.id;
+      sfx.ingredientPlop(idx + 2);
+      refreshAssemblySelection();
+    });
+    kbTwistEl.appendChild(btn);
+  });
+
+  FUSION_METHODS.forEach((m, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'kb-btn';
+    btn.dataset.val = m.id;
+    btn.title = `${m.label}（火候）`;
+    btn.textContent = m.icon;
+    btn.addEventListener('click', () => {
+      kbMethod = m.id;
+      sfx.ingredientPlop(idx + 4);
+      refreshAssemblySelection();
+    });
+    kbMethodEl.appendChild(btn);
+  });
+
+  const fireCurrentAssembly = () => {
+    const st = simulation.getHudState();
+    const res = simulation.cookAssembledDish(st.selectedTicketId, kbBase, kbTwist, kbMethod);
+    if (res.ok) {
+      refreshAssemblySelection();
+      if (activeDrawerTab === 'customize') renderUpgradeShop();
+    }
+  };
+
+  btnFireWok.addEventListener('click', fireCurrentAssembly);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && prepModal.classList.contains('hidden') && dayModal.classList.contains('hidden')) {
+      const st = simulation.getHudState();
+      if (simulation.mode === 'service' && st.pendingTickets.length > 0 && st.freeWoks > 0) {
+        e.preventDefault();
+        fireCurrentAssembly();
+      }
+    }
+  });
+
+  refreshAssemblySelection();
+
+  // =========================================================
+  // PRE-SHIFT NYC MARKET & INVENTORY STOCKING MODAL (#prep-modal)
+  // =========================================================
+  const prepModal = document.getElementById('prep-modal')!;
+  const prepTitle = document.getElementById('prep-title')!;
+  const prepCash = document.getElementById('prep-cash')!;
+  const prepMktIcon = document.getElementById('prep-mkt-icon')!;
+  const prepMktText = document.getElementById('prep-mkt-text')!;
+  const prepStockList = document.getElementById('prep-stock-list')!;
+  const prepMenuChips = document.getElementById('prep-menu-chips')!;
+  const btnPrepClose = document.getElementById('btn-prep-close')!;
+  const btnLaunchDay = document.getElementById('btn-launch-day')!;
+
+  const renderPrepModal = () => {
+    const st = simulation.getHudState();
+    prepTitle.textContent = st.prepPhase ? `第 ${st.day} 天 · 开市备货` : `第 ${st.day} 天 · 行情与补货`;
+    prepCash.textContent = `$${st.cash}`;
+    prepMktIcon.textContent = st.market.icon;
+    prepMktText.textContent = st.market.badge;
+    btnPrepClose.style.display = st.prepPhase ? 'none' : '';
+    btnLaunchDay.textContent = st.prepPhase ? `▶ 开启第 ${st.day} 天营业` : '✓ 返回店面继续营业';
+
+    prepStockList.innerHTML = '';
+    for (const s of STOCK_CATALOG) {
+      const unit = simulation.getUnitStockCost(s.key);
+      const isSale = st.market.saleStock === s.key;
+      const qty = st.stock[s.key];
+      const row = document.createElement('div');
+      row.className = 'prep-stock-row';
+      row.innerHTML = `
+        <div class="prep-stock-meta">
+          <span>${s.icon} <b>${s.label}</b></span>
+          <span class="${isSale ? 'prep-sale-tag' : ''}">${isSale ? `5折 $${unit}` : `$${unit}/份`}</span>
+        </div>
+        <div class="prep-qty-ctrl">
+          <button class="prep-qty-btn" data-d="-1" ${qty <= 0 ? 'disabled' : ''}>−</button>
+          <span class="prep-qty-val">${qty}</span>
+          <button class="prep-qty-btn" data-d="1" ${st.cash < unit ? 'disabled' : ''}>+</button>
+        </div>
+      `;
+      row.querySelectorAll<HTMLButtonElement>('.prep-qty-btn').forEach((b) => {
+        b.addEventListener('click', () => {
+          const d = Number(b.dataset.d);
+          if (simulation.adjustPreShiftStock(s.key, d)) {
+            renderPrepModal();
+            if (activeDrawerTab === 'customize') renderUpgradeShop();
+          }
+        });
+      });
+      prepStockList.appendChild(row);
+    }
+
+    // Menu curation chips (starter + unlocked/custom dishes)
+    const poolMap = new Map<string, RecipeDef>();
+    DISH_CATALOG.forEach((r) => poolMap.set(r.id, r));
+    simulation.activeMenu.forEach((r) => poolMap.set(r.id, r));
+    prepMenuChips.innerHTML = '';
+    for (const r of poolMap.values()) {
+      const onMenu = simulation.activeMenu.some((m) => m.id === r.id);
+      const chip = document.createElement('button');
+      chip.className = `prep-menu-chip${onMenu ? ' active' : ''}`;
+      chip.textContent = `${r.icon} ${r.name} $${r.price}`;
+      chip.addEventListener('click', () => {
+        simulation.toggleRecipeOnMenu(r);
+        renderPrepModal();
+        renderActiveMenuList();
+      });
+      prepMenuChips.appendChild(chip);
+    }
+  };
+
+  const openPrepModal = () => {
+    renderPrepModal();
+    prepModal.classList.remove('hidden');
+  };
+
+  const closePrepModal = () => {
+    prepModal.classList.add('hidden');
+  };
+
+  btnOpenPrep.addEventListener('click', openPrepModal);
+  hudMarket.addEventListener('click', openPrepModal);
+  btnPrepClose.addEventListener('click', closePrepModal);
+  btnLaunchDay.addEventListener('click', () => {
+    if (simulation.prepPhase) {
+      simulation.launchPreparedDay();
+      setTimeMode('day', false);
+    }
+    closePrepModal();
+  });
 
   // =========================================================
   // END-OF-DAY RECEIPT MODAL
@@ -577,8 +826,8 @@ async function bootstrap() {
   const dayModal = document.getElementById('day-modal')!;
   document.getElementById('btn-next-day')!.addEventListener('click', () => {
     dayModal.classList.add('hidden');
-    simulation.startNextDay();
-    setTimeMode('day', false);
+    simulation.openPrepForNextDay();
+    openPrepModal();
   });
   document.getElementById('btn-rcpt-lab')!.addEventListener('click', () => {
     dayModal.classList.add('hidden');
@@ -596,7 +845,15 @@ async function bootstrap() {
   // =========================================================
   // INTERACTIVE SPATIAL ACTION BADGES + FLOATING POPUPS
   // =========================================================
-  const bubbleEls = new Map<string, { el: HTMLDivElement; action?: StationAction }>();
+  const bubbleEls = new Map<
+    string,
+    {
+      el: HTMLDivElement;
+      action?: StationAction;
+      secondaryAction?: StationAction;
+      lastHtml: string;
+    }
+  >();
   const popupEls = new Map<string, HTMLDivElement>();
   const projVec = new THREE.Vector3();
 
@@ -615,16 +872,28 @@ async function bootstrap() {
         el.addEventListener('pointerdown', (e) => {
           e.stopPropagation();
           const cur = bubbleEls.get(item.id);
-          if (cur?.action) {
+          if (!cur) return;
+          const target = e.target as HTMLElement;
+          if (target.closest('.sb-tea-btn') && cur.secondaryAction) {
+            simulation.handleAction(cur.secondaryAction);
+            return;
+          }
+          if (cur.action) {
             simulation.handleAction(cur.action);
             if (activeDrawerTab === 'customize') renderUpgradeShop();
           }
         });
         spatialLayer.appendChild(el);
-        entry = { el, action: item.action };
+        entry = {
+          el,
+          action: item.action,
+          secondaryAction: item.secondaryAction?.action,
+          lastHtml: '',
+        };
         bubbleEls.set(item.id, entry);
       }
       entry.action = item.action;
+      entry.secondaryAction = item.secondaryAction?.action;
       const el = entry.el;
 
       projVec.copy(item.worldPos).project(camera);
@@ -638,16 +907,17 @@ async function bootstrap() {
       el.style.top = `${sy.toFixed(1)}px`;
       el.style.opacity = '1';
 
-      const clickableCls = item.action ? ' clickable' : '';
+      const clickableCls = item.action || item.secondaryAction ? ' clickable' : '';
       const moodCls = item.mood && item.mood !== 'normal' ? ` mood-${item.mood}` : '';
-      el.className = `spatial-bubble${clickableCls}${moodCls}`;
+      const nextCls = `spatial-bubble${clickableCls}${moodCls}`;
+      if (el.className !== nextCls) el.className = nextCls;
 
       let barHtml = '';
       if (typeof item.progress === 'number') {
-        const pct = Math.max(0, Math.min(100, item.progress * 100));
+        const pct = Math.max(0, Math.min(100, Math.round(item.progress * 100)));
         if (item.sweetSpot) {
-          const s0 = item.sweetSpot[0] * 100;
-          const sw = (item.sweetSpot[1] - item.sweetSpot[0]) * 100;
+          const s0 = Math.round(item.sweetSpot[0] * 100);
+          const sw = Math.round((item.sweetSpot[1] - item.sweetSpot[0]) * 100);
           barHtml = `<div class="sb-bar"><div class="sb-bar-sweet" style="left:${s0}%;width:${sw}%"></div><div class="sb-bar-fill wok" style="width:${pct}%"></div></div>`;
         } else {
           const warnCls = item.progress < 0.32 ? ' warn' : '';
@@ -655,7 +925,14 @@ async function bootstrap() {
         }
       }
 
-      el.innerHTML = `<div class="sb-row"><span>${item.icon}</span><span>${item.text}</span>${item.subtext ? `<span class="sb-sub">${item.subtext}</span>` : ''}</div>${barHtml}`;
+      const teaHtml = item.secondaryAction
+        ? `<button type="button" class="sb-tea-btn">${item.secondaryAction.label}</button>`
+        : '';
+      const html = `<div class="sb-row"><span>${item.icon}</span><span>${item.text}</span>${item.subtext ? `<span class="sb-sub">${item.subtext}</span>` : ''}${teaHtml}</div>${barHtml}`;
+      if (entry.lastHtml !== html) {
+        el.innerHTML = html;
+        entry.lastHtml = html;
+      }
     }
 
     for (const [id, entry] of bubbleEls.entries()) {
@@ -713,6 +990,9 @@ async function bootstrap() {
   let measuredFps = 60;
   const manualRender = params.get('manual') === '1';
 
+  let lastTicketSig = '';
+  let lastStockSig = '';
+
   const syncHudReadout = () => {
     const st = simulation.getHudState();
     hudDayLabel.textContent = `第 ${st.day} 天`;
@@ -721,25 +1001,70 @@ async function bootstrap() {
     hudDayFill.style.width = `${Math.round(st.dayProgress * 100)}%`;
     hudTrad.textContent = `${st.tradRep}`;
     hudLocal.textContent = `${st.localRep}`;
+    hudPlates.textContent = `${st.cleanPlates}/${st.maxPlates}`;
+    hudPlatesWrap.classList.toggle('plates-low', st.cleanPlates <= 1);
     hudServed.textContent = `${st.servedToday}`;
+    hudMarketIcon.textContent = st.market.icon;
+    hudMarketText.textContent = st.market.badge;
     bizServed.textContent = `${st.servedToday}`;
     bizWokHei.textContent = `${st.wokHeiToday}`;
-    bizQueue.textContent = `${st.queueCount} / ${st.passCount}`;
+    bizQueue.textContent = `${st.pendingTickets.length} / ${st.passCount}`;
+
+    // Sync pending ticket tabs only when changed
+    const ticketSig =
+      `${st.selectedTicketId ?? ''}|${st.freeWoks}|` +
+      st.pendingTickets.map((t) => `${t.id}:${t.label}:${t.formulaIcons}`).join(',');
+    if (ticketSig !== lastTicketSig) {
+      lastTicketSig = ticketSig;
+      kbTicketsEl.innerHTML = '';
+      if (st.pendingTickets.length === 0) {
+        const empty = document.createElement('span');
+        empty.className = 'kb-ticket-empty';
+        empty.textContent = '点餐桌接单后，按图标配料下锅';
+        kbTicketsEl.appendChild(empty);
+      } else {
+        for (const t of st.pendingTickets) {
+          const btn = document.createElement('button');
+          btn.className = `kb-ticket${t.id === st.selectedTicketId ? ' active' : ''}`;
+          btn.textContent = `${t.label} ${t.formulaIcons}`;
+          btn.addEventListener('click', () => {
+            simulation.handleAction({ kind: 'select_ticket', ticketId: t.id });
+            refreshAssemblySelection();
+          });
+          kbTicketsEl.appendChild(btn);
+        }
+      }
+      refreshAssemblySelection();
+    }
+
+    // Sync live ingredient stock badges on assembly buttons only when changed
+    const stockSig = STOCK_CATALOG.map((s) => `${s.key}:${st.stock[s.key]}`).join(',');
+    if (stockSig !== lastStockSig) {
+      lastStockSig = stockSig;
+      for (const entry of kbStockButtons) {
+        const qty = st.stock[entry.stockKey];
+        entry.tag.textContent = `${qty}`;
+        entry.btn.classList.toggle('stock-empty', qty <= 0);
+      }
+    }
 
     if (st.dayOver && st.summary && shownModalDay !== st.day) {
       shownModalDay = st.day;
       const s = st.summary;
       document.getElementById('rcpt-title')!.textContent = `第 ${s.day} 天 · 打烊结算`;
-      document.getElementById('rcpt-served')!.textContent = `${s.served} 单`;
+      document.getElementById('rcpt-served')!.textContent =
+        s.wrongCount > 0 ? `${s.served} 单（错${s.wrongCount}）` : `${s.served} 单`;
       document.getElementById('rcpt-wokhei')!.textContent = `${s.wokHei} 次`;
       document.getElementById('rcpt-gross')!.textContent = `+$${s.grossRevenue}`;
       document.getElementById('rcpt-tips')!.textContent = `+$${s.tips}`;
+      document.getElementById('rcpt-stock')!.textContent = `-$${s.stockSpent}`;
+      document.getElementById('rcpt-spoil')!.textContent = `${s.spoiledUnits} 份`;
       document.getElementById('rcpt-rent')!.textContent = `-$${s.rent}`;
       document.getElementById('rcpt-net')!.textContent = `${s.netProfit >= 0 ? '+' : ''}$${s.netProfit}`;
       document.getElementById('rcpt-cash')!.textContent = `$${s.cashAfter}`;
       document.getElementById('rcpt-trad')!.textContent = `${s.tradRep}`;
       document.getElementById('rcpt-local')!.textContent = `${s.localRep}`;
-      document.getElementById('btn-next-day')!.textContent = `▶ 开启第 ${s.day + 1} 天营业`;
+      document.getElementById('btn-next-day')!.textContent = `📦 第 ${s.day + 1} 天进货准备 →`;
       dayModal.classList.remove('hidden');
     }
   };
@@ -775,8 +1100,26 @@ async function bootstrap() {
   // Automation & Verification Hook
   (window as unknown as Record<string, unknown>).__WOK_P0__ = {
     setTimeMode: (m: TimeMode) => setTimeMode(m, true),
+    setMode: (m: 'service' | 'showcase') => {
+      setPlayMode(m);
+      renderFrame(0.016);
+    },
     setPreset: (c: CamPreset) => jumpToPreset(c, true),
     openDrawer: (t: 'dishes' | 'customize' | 'biz' | null) => openDrawer(t),
+    openPrepModal: () => {
+      openPrepModal();
+      renderFrame(0.016);
+    },
+    closePrepModal: () => {
+      closePrepModal();
+      renderFrame(0.016);
+    },
+    adjustStock: (key: StockKey, delta: number) => {
+      const ok = simulation.adjustPreShiftStock(key, delta);
+      renderPrepModal();
+      renderFrame(0.016);
+      return ok;
+    },
     setCleanMode,
     renderOnce: (dt = 0.033) => renderFrame(dt),
     stepSim: (steps: number, dt = 0.05) => {
@@ -791,7 +1134,29 @@ async function bootstrap() {
       renderFrame(0.016);
       return ok;
     },
+    cookAssembledDish: (
+      ticketId: string | null,
+      base: BaseKind,
+      twist: TwistKind,
+      method: MethodKind
+    ) => {
+      kbBase = base;
+      kbTwist = twist;
+      kbMethod = method;
+      const res = simulation.cookAssembledDish(ticketId, base, twist, method);
+      refreshAssemblySelection();
+      renderFrame(0.016);
+      return res;
+    },
     getHudState: () => simulation.getHudState(),
+    getBubbleSnapshot: () =>
+      simulation.getSpatialBubbles().map((b) => ({
+        id: b.id,
+        text: b.text,
+        action: b.action ?? null,
+        secondaryAction: b.secondaryAction?.action ?? null,
+        inSweetSpot: !!b.inSweetSpot,
+      })),
     triggerTaste: (id: DishId) => {
       simulation.triggerTastingReaction(id);
     },
@@ -808,6 +1173,9 @@ async function bootstrap() {
       simulation.upgrades.expandedTables = true;
       simulation.upgrades.kitchenUpgraded = true;
       simulation.upgrades.takeoutUpgraded = true;
+      simulation.upgrades.dishwasher = true;
+      simulation.upgrades.teaDispenser = true;
+      simulation.upgrades.autoRestock = true;
       diorama.setFurnitureStyle('bistro');
       diorama.setExpansion(true);
       diorama.setKitchenTier('upgraded');
