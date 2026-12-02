@@ -41,38 +41,38 @@
     }
   },
   "metricsDayHigh": {
-    "fps": 0.2,
-    "drawCalls": 548,
-    "triangles": 64112,
-    "geometries": 465,
-    "textures": 58,
+    "fps": 0.3,
+    "drawCalls": 674,
+    "triangles": 165240,
+    "geometries": 567,
+    "textures": 179,
     "width": 1440,
     "height": 840,
     "pixelRatio": 1,
     "highQuality": true,
-    "avgFrameMs": 6582.7
+    "avgFrameMs": 3097.6
   },
   "metricsUpgraded": {
     "fps": 60,
-    "drawCalls": 655,
-    "triangles": 67388,
-    "geometries": 619,
-    "textures": 70,
+    "drawCalls": 794,
+    "triangles": 180294,
+    "geometries": 733,
+    "textures": 206,
     "width": 1440,
     "height": 840,
     "pixelRatio": 1,
     "highQuality": true
   },
   "metricsMobileLow": {
-    "fps": 2.6,
-    "drawCalls": 548,
-    "triangles": 64112,
-    "geometries": 465,
-    "textures": 58,
+    "fps": 0.9,
+    "drawCalls": 674,
+    "triangles": 165240,
+    "geometries": 567,
+    "textures": 179,
     "width": 844,
     "height": 390,
     "pixelRatio": 1.15,
     "highQuality": false,
-    "avgFrameMs": 377.9
+    "avgFrameMs": 1113.1
   }
 }

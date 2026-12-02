@@ -25,7 +25,6 @@ import {
 } from './scene/dishes';
 import { AmbientEffects } from './scene/effects';
 import { RestaurantSimulation, type StationAction } from './scene/simulation';
-import type { CastStyle } from './scene/standee25d';
 import { DishTurntableViewer } from './ui/dishViewer';
 import { renderIcon, type IconKey } from './ui/icons';
 import { sfx } from './audio/sfx';
@@ -313,8 +312,6 @@ async function bootstrap() {
   let sandboxFree = false;
   let shownModalDay = 0;
 
-  const btnCast25d = document.getElementById('btn-cast-25d')!;
-  const btnCast3d = document.getElementById('btn-cast-3d')!;
   const btnDay = document.getElementById('btn-day')!;
   const btnNight = document.getElementById('btn-night')!;
   const btnModeService = document.getElementById('btn-mode-service')!;
@@ -341,16 +338,6 @@ async function bootstrap() {
   const hudMarketIcon = document.getElementById('hud-market-icon')!;
   const hudMarketText = document.getElementById('hud-market-text')!;
   const btnOpenPrep = document.getElementById('btn-open-prep')!;
-
-  const setCastStyle = (style: CastStyle) => {
-    simulation.setCastStyle(style);
-    btnCast25d.classList.toggle('active', style === '25d');
-    btnCast3d.classList.toggle('active', style === '3d');
-  };
-  const initCast: CastStyle = params.get('cast') === '3d' ? '3d' : '25d';
-  setCastStyle(initCast);
-  btnCast25d.addEventListener('click', () => setCastStyle('25d'));
-  btnCast3d.addEventListener('click', () => setCastStyle('3d'));
 
   const setTimeMode = (mode: TimeMode, instant = false) => {
     lighting.setMode(mode, instant);
@@ -1277,7 +1264,7 @@ async function bootstrap() {
 
     const simDt = paused ? 0 : rawDt;
     effects.update(simDt, true);
-    simulation.update(simDt, true, curAz);
+    simulation.update(simDt, true);
 
     renderer.render(scene, camera);
     updateSpatialUI();
@@ -1295,10 +1282,6 @@ async function bootstrap() {
   // Automation & Verification Hook
   (window as unknown as Record<string, unknown>).__WOK_P0__ = {
     setTimeMode: (m: TimeMode) => setTimeMode(m, true),
-    setCastStyle: (s: CastStyle) => {
-      setCastStyle(s);
-      renderFrame(0.016);
-    },
     setMode: (m: 'service' | 'showcase') => {
       setPlayMode(m);
       renderFrame(0.016);
@@ -1324,7 +1307,7 @@ async function bootstrap() {
     stepSim: (steps: number, dt = 0.05) => {
       for (let i = 0; i < steps; i++) {
         effects.update(dt, true);
-        simulation.update(dt, true, curAz);
+        simulation.update(dt, true);
       }
       renderFrame(0.016);
     },

@@ -13,7 +13,6 @@ export type CharacterId =
 
 export interface AssetBank {
   chars: Record<CharacterId, THREE.Group>;
-  charSprites: Record<CharacterId, THREE.Texture>;
   props: {
     chairClassic: THREE.Group;
     chairBistro: THREE.Group;
@@ -37,7 +36,6 @@ function prepShadows(root: THREE.Object3D) {
 
 export async function loadAllAssets(onProgress?: (ratio: number) => void): Promise<AssetBank> {
   const loader = new GLTFLoader();
-  const texLoader = new THREE.TextureLoader();
   const charIds: CharacterId[] = [
     'chef',
     'sous_chef',
@@ -57,7 +55,7 @@ export async function loadAllAssets(onProgress?: (ratio: number) => void): Promi
     ['luckyCat', './assets/models/props/lucky_cat.glb'],
   ] as const;
 
-  const total = charIds.length * 2 + propKeys.length + 1;
+  const total = charIds.length + propKeys.length + 1;
   let loaded = 0;
   const tick = () => {
     loaded += 1;
@@ -78,36 +76,15 @@ export async function loadAllAssets(onProgress?: (ratio: number) => void): Promi
       );
     });
 
-  const loadSprite = (url: string) =>
-    new Promise<THREE.Texture>((resolve, reject) => {
-      texLoader.load(
-        url,
-        (tex) => {
-          tex.colorSpace = THREE.SRGBColorSpace;
-          tex.anisotropy = 4;
-          tex.generateMipmaps = true;
-          tex.minFilter = THREE.LinearMipmapLinearFilter;
-          tex.magFilter = THREE.LinearFilter;
-          tick();
-          resolve(tex);
-        },
-        undefined,
-        reject
-      );
-    });
-
-  const [charScenes, spriteTextures, propScenes, dishPartsScene] = await Promise.all([
+  const [charScenes, propScenes, dishPartsScene] = await Promise.all([
     Promise.all(charIds.map((id) => loadGlb(`./assets/models/chars/${id}.glb`))),
-    Promise.all(charIds.map((id) => loadSprite(`./assets/sprites/chars/${id}.png`))),
     Promise.all(propKeys.map(([, url]) => loadGlb(url))),
     loadGlb('./assets/models/props/dish_parts.glb'),
   ]);
 
   const chars = {} as Record<CharacterId, THREE.Group>;
-  const charSprites = {} as Record<CharacterId, THREE.Texture>;
   charIds.forEach((id, i) => {
     chars[id] = charScenes[i];
-    charSprites[id] = spriteTextures[i];
   });
 
   const props = {
@@ -125,5 +102,5 @@ export async function loadAllAssets(onProgress?: (ratio: number) => void): Promi
     dishParts[cleanName] = child;
   });
 
-  return { chars, charSprites, props, dishParts };
+  return { chars, props, dishParts };
 }

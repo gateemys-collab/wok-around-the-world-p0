@@ -25,12 +25,6 @@ import {
   type TwistKind,
 } from './dishes';
 import { createExpressionBank, type ExpressionBank, type ExpressionId } from './expressions';
-import {
-  createStandee25D,
-  updateStandee25D,
-  type CastStyle,
-  type Standee25D,
-} from './standee25d';
 import { sfx } from '../audio/sfx';
 
 export type StationAction =
@@ -145,12 +139,7 @@ interface SkinnedRig {
   bones: Record<string, BoneEntry>;
   contactShadow: THREE.Mesh;
   curHipsDrop: number;
-  meshes3d: THREE.Object3D[];
-  standee: Standee25D;
 }
-
-let _activeCastStyle: CastStyle = '25d';
-let _activeCamAz = -0.56;
 
 const _tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 const _tmpQuat = new THREE.Quaternion();
@@ -218,13 +207,8 @@ function getContactShadowMaterial(): THREE.MeshBasicMaterial {
 
 const _contactShadowGeo = new THREE.PlaneGeometry(1, 1);
 
-function extractSkinnedRig(
-  model: THREE.Object3D,
-  charId: CharacterId,
-  spriteTex: THREE.Texture
-): SkinnedRig {
+function extractSkinnedRig(model: THREE.Object3D): SkinnedRig {
   const bones: Record<string, BoneEntry> = {};
-  const meshes3d: THREE.Object3D[] = [];
   const clayBump = getClayBumpTexture();
 
   model.traverse((o) => {
@@ -241,11 +225,9 @@ function extractSkinnedRig(
     }
     if ((o as THREE.Mesh).isMesh) {
       const mesh = o as THREE.Mesh;
-      meshes3d.push(mesh);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
-      const hasVertColor = Boolean(mesh.geometry.attributes.color);
 
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       mats.forEach((m) => {
@@ -256,10 +238,9 @@ function extractSkinnedRig(
           const isShoeOrLeather = /shoe|sole|leather|boot|glasses|strap|handbag|belt/i.test(sm.name);
           const isSkin = /skin|nose/i.test(sm.name);
           const isHair = /hair|mustache/i.test(sm.name);
-          sm.vertexColors = hasVertColor;
           sm.bumpMap = clayBump;
-          sm.bumpScale = isSkin ? 0.0008 : isHair ? 0.0014 : isShoeOrLeather ? 0.0015 : 0.0024;
-          sm.envMapIntensity = isShoeOrLeather ? 1.0 : isHair ? 0.85 : 0.68;
+          sm.bumpScale = isSkin ? 0.0012 : isHair ? 0.0020 : isShoeOrLeather ? 0.0022 : 0.0036;
+          sm.envMapIntensity = isShoeOrLeather ? 0.85 : 0.45;
           if (sm.color.r > 0.92 && sm.color.g > 0.92 && sm.color.b > 0.92) {
             sm.color.setRGB(0.93, 0.90, 0.86);
           }
@@ -276,17 +257,7 @@ function extractSkinnedRig(
   contactShadow.renderOrder = 2;
   model.add(contactShadow);
 
-  const standee = createStandee25D(charId, spriteTex);
-  model.add(standee.group);
-
-  // Sync initial visibility with active cast style (default: '25d'!)
-  const use25d = _activeCastStyle === '25d';
-  meshes3d.forEach((m) => {
-    m.visible = !use25d;
-  });
-  standee.group.visible = use25d;
-
-  return { root: model, bones, contactShadow, curHipsDrop: 0, meshes3d, standee };
+  return { root: model, bones, contactShadow, curHipsDrop: 0 };
 }
 
 function setBoneDelta(
@@ -325,17 +296,8 @@ type PoseMode =
 
 function applySkinnedPose(rig: SkinnedRig, mode: PoseMode, phase: number, dt: number) {
   const lerp = Math.min(1, dt * 12);
-  const isSeated = mode === 'sit_eat' || mode === 'sit_shock' || mode === 'sit_yum' || mode === 'sit_wait';
-
-  if (_activeCastStyle === '25d') {
-    rig.contactShadow.position.z = THREE.MathUtils.lerp(rig.contactShadow.position.z, 0.02, lerp);
-    rig.contactShadow.scale.x = THREE.MathUtils.lerp(rig.contactShadow.scale.x, isSeated ? 0.48 : 0.62, lerp);
-    rig.contactShadow.scale.y = THREE.MathUtils.lerp(rig.contactShadow.scale.y, isSeated ? 0.36 : 0.44, lerp);
-    updateStandee25D(rig.standee, rig.root.rotation.y, _activeCamAz, mode, phase, dt);
-    return;
-  }
-
   const B = rig.bones;
+  const isSeated = mode === 'sit_eat' || mode === 'sit_shock' || mode === 'sit_yum' || mode === 'sit_wait';
 
   rig.contactShadow.position.z = THREE.MathUtils.lerp(rig.contactShadow.position.z, isSeated ? 0.24 : 0.02, lerp);
   rig.contactShadow.scale.x = THREE.MathUtils.lerp(rig.contactShadow.scale.x, isSeated ? 0.42 : 0.54, lerp);
@@ -351,10 +313,10 @@ function applySkinnedPose(rig: SkinnedRig, mode: PoseMode, phase: number, dt: nu
   if (mode === 'walk' || mode === 'carry_walk') {
     const s = Math.sin(phase * 8.4);
     const c = Math.cos(phase * 8.4);
-    hipsDrop = -Math.abs(c) * 0.028;
+    hipsDrop = -Math.abs(c) * 0.032;
     spineY = -s * 0.09;
-    spineZ = s * 0.04;
-    headZ = -s * 0.03;
+    spineZ = s * 0.05;
+    headZ = -s * 0.035;
     thLX = -s * 0.54;
     thRX = s * 0.54;
     shLX = Math.max(0, -c) * 0.58;
@@ -371,8 +333,8 @@ function applySkinnedPose(rig: SkinnedRig, mode: PoseMode, phase: number, dt: nu
       laRX = -0.88;
     }
   } else if (isSeated) {
-    // Calibrated for 1:5.5 realistic figurine leg proportions (z_hip ~0.80 -> chair seat ~0.46m!)
-    hipsDrop = 0.33;
+    // Calibrated for cozy chubby 1:3.8 stop-motion leg proportions
+    hipsDrop = 0.20;
     thLX = -1.46;
     thRX = -1.46;
     shLX = 1.44;
@@ -401,7 +363,7 @@ function applySkinnedPose(rig: SkinnedRig, mode: PoseMode, phase: number, dt: nu
       laRX = -1.14;
     } else if (mode === 'sit_yum') {
       const bounce = Math.abs(Math.sin(phase * 6.5));
-      hipsDrop = 0.33 - bounce * 0.032;
+      hipsDrop = 0.20 - bounce * 0.035;
       spineX = 0.06;
       headZ = Math.sin(phase * 6.5) * 0.14;
       headX = -0.05;
@@ -695,25 +657,6 @@ export class RestaurantSimulation {
   private customers: CustomerAgent[] = [];
   private doorAngle = 0;
   private doorPos = new THREE.Vector3(-5.18, 0, 2.65);
-  private allRigs: SkinnedRig[] = [];
-
-  public setCastStyle(style: CastStyle) {
-    _activeCastStyle = style;
-    const use25d = style === '25d';
-    for (const rig of this.allRigs) {
-      rig.meshes3d.forEach((m) => {
-        m.visible = !use25d;
-      });
-      rig.standee.group.visible = use25d;
-      if (use25d) {
-        updateStandee25D(rig.standee, rig.root.rotation.y, _activeCamAz, 'idle', 0, 0.1);
-      }
-    }
-  }
-
-  public getCastStyle(): CastStyle {
-    return _activeCastStyle;
-  }
 
   constructor(
     assets: AssetBank,
@@ -732,18 +675,16 @@ export class RestaurantSimulation {
     chefModel.position.set(-1.35, 0, -2.68);
     chefModel.rotation.y = Math.PI;
     this.group.add(chefModel);
-    this.chefRig = extractSkinnedRig(chefModel, 'chef', assets.charSprites.chef);
-    this.allRigs.push(this.chefRig);
+    this.chefRig = extractSkinnedRig(chefModel);
     this.exprBank.applyToCharacter(chefModel, 'happy');
 
-    // 1b. Live 3D/2.5D Sous-Chef Apprentice Xiao-Bao (hidden until hired via Upgrade Shop!)
+    // 1b. Live 3D Sous-Chef Apprentice Xiao-Bao (hidden until hired via Upgrade Shop!)
     const sousModel = SkeletonUtils.clone(assets.chars.sous_chef);
     sousModel.position.set(-2.65, 0, -2.55);
     sousModel.rotation.y = Math.PI;
     sousModel.visible = false;
     this.group.add(sousModel);
-    this.sousRig = extractSkinnedRig(sousModel, 'sous_chef', assets.charSprites.sous_chef);
-    this.allRigs.push(this.sousRig);
+    this.sousRig = extractSkinnedRig(sousModel);
     this.exprBank.applyToCharacter(sousModel, 'happy');
 
     // 2. Waiter Ming + Walnut Tray
@@ -751,8 +692,7 @@ export class RestaurantSimulation {
     waiterModel.position.set(1.55, 0, -0.82);
     waiterModel.rotation.y = -Math.PI * 0.5;
     this.group.add(waiterModel);
-    this.waiterRig = extractSkinnedRig(waiterModel, 'waiter', assets.charSprites.waiter);
-    this.allRigs.push(this.waiterRig);
+    this.waiterRig = extractSkinnedRig(waiterModel);
     this.exprBank.applyToCharacter(waiterModel, 'happy');
 
     this.waiterTray = new THREE.Group();
@@ -773,8 +713,7 @@ export class RestaurantSimulation {
     const courierModel = SkeletonUtils.clone(assets.chars.courier);
     courierModel.position.set(-6.15, -0.04, -2.8);
     this.group.add(courierModel);
-    this.courierRig = extractSkinnedRig(courierModel, 'courier', assets.charSprites.courier);
-    this.allRigs.push(this.courierRig);
+    this.courierRig = extractSkinnedRig(courierModel);
     courierModel.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) o.userData.stationHit = { kind: 'courier' } as StationHit;
     });
@@ -803,8 +742,7 @@ export class RestaurantSimulation {
     pool.forEach((sp, i) => {
       const m = SkeletonUtils.clone(assets.chars[sp.charId]);
       this.group.add(m);
-      const rig = extractSkinnedRig(m, sp.charId, assets.charSprites[sp.charId]);
-      this.allRigs.push(rig);
+      const rig = extractSkinnedRig(m);
       this.exprBank.applyToCharacter(m, 'happy');
       const r = STARTER_RECIPES[i % STARTER_RECIPES.length];
       this.customers.push({
@@ -1593,16 +1531,16 @@ export class RestaurantSimulation {
       return;
     }
 
-    // Foodie Blogger Chloe (customer_a) snaps viral photo on matched Fusion dishes -> 15s Tip Rush!
+    // Neighborhood regular enjoys a well-matched fusion dish -> warm word-of-mouth tip boost!
     if (c.charId === 'customer_a' && recipe.isFusion && !burnt && !recipe.isDarkCuisine) {
       this.viralRushTimer = 15;
-      this.localRep = Math.min(100, this.localRep + 4);
+      this.localRep = Math.min(100, this.localRep + 3);
       const slot = this.diorama.tableSlots[c.tableIndex];
       if (slot) {
         this.effects.emitBurst('coins', new THREE.Vector3(slot.center.x, 1.35, slot.center.z));
         this.addPopup(
           new THREE.Vector3(slot.center.x, 1.85, slot.center.z),
-          '探店打卡! 15s 小费+50%',
+          '熟客好评 · 小费+30%',
           'gold',
           'sparkle'
         );
@@ -1895,13 +1833,7 @@ export class RestaurantSimulation {
     return list;
   }
 
-  public update(dt: number, active: boolean, camAz = _activeCamAz) {
-    _activeCamAz = camAz;
-    if (_activeCastStyle === '25d' && (!active || this.prepPhase)) {
-      for (const rig of this.allRigs) {
-        rig.standee.group.rotation.y = _activeCamAz - rig.root.rotation.y;
-      }
-    }
+  public update(dt: number, active: boolean) {
     if (!active || this.prepPhase) return;
 
     for (let i = this.popups.length - 1; i >= 0; i--) {

@@ -7,10 +7,6 @@ export interface ExpressionBank {
   applyToCharacter: (root: THREE.Object3D, expr: ExpressionId) => void;
 }
 
-/**
- * Refined hand-painted miniature figurine facial expressions (semi-realistic scale,
- * soft feathered shading, subtle iris catchlights — zero thick cartoon sticker outlines!).
- */
 function drawFace(expr: ExpressionId): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -18,15 +14,24 @@ function drawFace(expr: ExpressionId): THREE.CanvasTexture {
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, 512, 512);
 
-  // Subtle warm watercolor cheek & under-eye shading
-  const cheekAlpha = expr === 'spicy' ? 0.36 : expr === 'yum' ? 0.24 : 0.14;
-  const drawSoftBlush = (cx: number, cy: number, rx: number, ry: number, col: string) => {
+  // Remember UV layout on FacePatch:
+  // u = 0..1 goes left -> right across the front of the face
+  // v = 0..1 goes chin -> forehead (Canvas y = 0 is top/forehead, y = 512 is chin)
+  // Soft warm rosy stop-motion clay cheeks
+  const cheekColor =
+    expr === 'spicy'
+      ? 'rgba(220, 52, 34, 0.56)'
+      : expr === 'yum'
+      ? 'rgba(236, 112, 92, 0.44)'
+      : 'rgba(232, 128, 108, 0.28)';
+
+  const drawCheek = (cx: number, cy: number, rx: number, ry: number) => {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(1, ry / rx);
     const g = ctx.createRadialGradient(0, 0, 4, 0, 0, rx);
-    g.addColorStop(0, col);
-    g.addColorStop(1, 'rgba(218, 118, 96, 0)');
+    g.addColorStop(0, cheekColor);
+    g.addColorStop(1, 'rgba(232, 128, 108, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(0, 0, rx, 0, Math.PI * 2);
@@ -34,200 +39,216 @@ function drawFace(expr: ExpressionId): THREE.CanvasTexture {
     ctx.restore();
   };
 
-  drawSoftBlush(150, 292, 52, 34, `rgba(214, 108, 90, ${cheekAlpha})`);
-  drawSoftBlush(362, 292, 52, 34, `rgba(214, 108, 90, ${cheekAlpha})`);
-  // Subtle warm brow-bridge / eye-socket ambient depth
-  drawSoftBlush(184, 232, 38, 22, 'rgba(110, 68, 48, 0.10)');
-  drawSoftBlush(328, 232, 38, 22, 'rgba(110, 68, 48, 0.10)');
+  drawCheek(126, 306, 56, 38);
+  drawCheek(386, 306, 56, 38);
 
-  const ink = '#2d211b';
-  const browCol = '#3b2b22';
-  const irisCol = '#3d281c';
-  const lipCol = '#a85a4c';
+  const ink = '#271e1a';
+  ctx.strokeStyle = ink;
+  ctx.fillStyle = ink;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  const lx = 186;
-  const rx = 326;
+  const lx = 172;
+  const rx = 340;
   const ey = 236;
 
-  const drawRefinedEye = (ex: number, openH: number, pupilDx = 0, pupilR = 11.5, lidDrop = 0) => {
-    // Soft ivory sclera (no heavy bottom border!)
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(ex, ey, 22, openH, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#faf6ee';
-    ctx.fill();
-    ctx.clip();
-
-    // Rich dark chestnut iris + darker pupil
-    ctx.fillStyle = irisCol;
-    ctx.beginPath();
-    ctx.arc(ex + pupilDx, ey + 1, pupilR, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#18110d';
-    ctx.beginPath();
-    ctx.arc(ex + pupilDx, ey + 1, pupilR * 0.54, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Subtle upper eyelid cast shadow across sclera
-    if (lidDrop > 0) {
-      ctx.fillStyle = 'rgba(72, 48, 36, 0.28)';
-      ctx.fillRect(ex - 26, ey - openH - 2, 52, openH * lidDrop);
-    }
-
-    // Crisp miniature catchlight
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(ex + pupilDx - 4.2, ey - 3.6, 3.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Delicate tapered upper lash line ONLY (realistic figurine look)
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 4.6;
-    ctx.beginPath();
-    ctx.moveTo(ex - 23, ey + 2);
-    ctx.quadraticCurveTo(ex, ey - openH - 4 + lidDrop * 12, ex + 23, ey + 2);
-    ctx.stroke();
-
-    // Faint crease fold above eye
-    ctx.strokeStyle = 'rgba(78, 52, 38, 0.34)';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(ex - 16, ey - openH - 7);
-    ctx.quadraticCurveTo(ex, ey - openH - 13, ex + 16, ey - openH - 7);
-    ctx.stroke();
-  };
-
   if (expr === 'happy') {
-    drawRefinedEye(lx, 15, 0, 11.2, 0.15);
-    drawRefinedEye(rx, 15, 0, 11.2, 0.15);
+    // Expressive big clay eyes with warm catchlights
+    for (const ex of [lx, rx]) {
+      ctx.fillStyle = '#fffdf8';
+      ctx.beginPath();
+      ctx.ellipse(ex, ey, 34, 38, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = ink;
+      ctx.stroke();
 
-    // Soft feathered natural brows
-    ctx.strokeStyle = browCol;
-    ctx.lineWidth = 6.2;
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.arc(ex, ey + 2, 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ex - 7, ey - 8, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Gentle arched eyebrows
+    ctx.lineWidth = 11;
     ctx.beginPath();
-    ctx.moveTo(lx - 24, ey - 32);
-    ctx.quadraticCurveTo(lx + 2, ey - 41, lx + 22, ey - 33);
-    ctx.moveTo(rx - 22, ey - 33);
-    ctx.quadraticCurveTo(rx - 2, ey - 41, rx + 24, ey - 32);
+    ctx.moveTo(lx - 34, ey - 58);
+    ctx.quadraticCurveTo(lx, ey - 76, lx + 34, ey - 58);
+    ctx.moveTo(rx - 34, ey - 58);
+    ctx.quadraticCurveTo(rx, ey - 76, rx + 34, ey - 58);
     ctx.stroke();
 
-    // Natural warm closed smile with subtle lower lip shadow
-    ctx.strokeStyle = lipCol;
-    ctx.lineWidth = 5.5;
+    // Warm friendly smile below sculpted nose
+    ctx.lineWidth = 10;
     ctx.beginPath();
-    ctx.moveTo(226, 352);
-    ctx.quadraticCurveTo(256, 370, 286, 352);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(130, 68, 56, 0.30)';
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.moveTo(242, 369);
-    ctx.quadraticCurveTo(256, 374, 270, 369);
+    ctx.arc(256, 346, 42, 0.18 * Math.PI, 0.82 * Math.PI);
     ctx.stroke();
   } else if (expr === 'mischief') {
-    drawRefinedEye(lx, 11, 5, 10.2, 0.42);
-    drawRefinedEye(rx, 11, 5, 10.2, 0.42);
-
-    ctx.strokeStyle = browCol;
-    ctx.lineWidth = 6.5;
-    ctx.beginPath();
-    ctx.moveTo(lx - 22, ey - 28);
-    ctx.quadraticCurveTo(lx, ey - 44, lx + 22, ey - 32);
-    ctx.moveTo(rx - 22, ey - 24);
-    ctx.lineTo(rx + 24, ey - 32);
-    ctx.stroke();
-
-    // Subtle wry smirk
-    ctx.strokeStyle = lipCol;
-    ctx.lineWidth = 5.5;
-    ctx.beginPath();
-    ctx.moveTo(224, 356);
-    ctx.quadraticCurveTo(260, 368, 292, 344);
-    ctx.stroke();
-  } else if (expr === 'shock') {
-    drawRefinedEye(lx, 21, 0, 8.2, 0.0);
-    drawRefinedEye(rx, 21, 0, 8.2, 0.0);
-
-    // Lifted surprised brows
-    ctx.strokeStyle = browCol;
-    ctx.lineWidth = 6.2;
-    ctx.beginPath();
-    ctx.moveTo(lx - 22, ey - 44);
-    ctx.quadraticCurveTo(lx, ey - 58, lx + 22, ey - 44);
-    ctx.moveTo(rx - 22, ey - 44);
-    ctx.quadraticCurveTo(rx, ey - 58, rx + 22, ey - 44);
-    ctx.stroke();
-
-    // Compact surprised open mouth
-    ctx.fillStyle = '#7c342b';
-    ctx.beginPath();
-    ctx.ellipse(256, 362, 16, 20, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = lipCol;
-    ctx.lineWidth = 4;
-    ctx.stroke();
-  } else if (expr === 'yum') {
-    // Delighted curved smiling eyes (refined, warm, no comic stars!)
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 6.2;
+    // Playful half-lidded side-glancing eyes (cheeky chef!)
     for (const ex of [lx, rx]) {
+      ctx.fillStyle = '#fffdf8';
       ctx.beginPath();
-      ctx.moveTo(ex - 22, ey + 4);
-      ctx.quadraticCurveTo(ex, ey - 16, ex + 22, ey + 4);
+      ctx.ellipse(ex, ey + 6, 34, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = ink;
+      ctx.stroke();
+
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.arc(ex + 9, ey + 7, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ex + 4, ey + 1, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Heavy mischievous upper eyelid line
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(ex - 38, ey - 6);
+      ctx.lineTo(ex + 38, ey - 10);
       ctx.stroke();
     }
-
-    ctx.strokeStyle = browCol;
-    ctx.lineWidth = 5.8;
+    // One raised cheeky brow, one slanted brow
+    ctx.lineWidth = 12;
     ctx.beginPath();
-    ctx.moveTo(lx - 20, ey - 34);
-    ctx.quadraticCurveTo(lx, ey - 44, lx + 20, ey - 34);
-    ctx.moveTo(rx - 20, ey - 34);
-    ctx.quadraticCurveTo(rx, ey - 44, rx + 20, ey - 34);
+    ctx.moveTo(lx - 34, ey - 50);
+    ctx.quadraticCurveTo(lx, ey - 84, lx + 34, ey - 56);
+    ctx.moveTo(rx - 34, ey - 44);
+    ctx.lineTo(rx + 36, ey - 58);
     ctx.stroke();
 
-    // Warm beaming smile
-    ctx.fillStyle = '#993f34';
+    // Sly crooked smirk!
+    ctx.lineWidth = 10;
     ctx.beginPath();
-    ctx.moveTo(222, 350);
-    ctx.quadraticCurveTo(256, 384, 290, 350);
-    ctx.quadraticCurveTo(256, 356, 222, 350);
+    ctx.moveTo(212, 366);
+    ctx.quadraticCurveTo(266, 390, 314, 346);
+    ctx.stroke();
+  } else if (expr === 'shock') {
+    // Giant wide stop-motion eyes with tiny trembling pinprick pupils!
+    for (const ex of [lx, rx]) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(ex, ey, 44, 50, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = ink;
+      ctx.stroke();
+
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // High surprised brows
+    ctx.lineWidth = 11;
+    ctx.beginPath();
+    ctx.moveTo(lx - 34, ey - 78);
+    ctx.quadraticCurveTo(lx, ey - 104, lx + 34, ey - 76);
+    ctx.moveTo(rx - 34, ey - 76);
+    ctx.quadraticCurveTo(rx, ey - 104, rx + 34, ey - 78);
+    ctx.stroke();
+
+    // Gasping "O" mouth
+    ctx.fillStyle = '#7d2922';
+    ctx.beginPath();
+    ctx.ellipse(256, 376, 28, 36, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = lipCol;
-    ctx.lineWidth = 4;
-    ctx.stroke();
-  } else {
-    // SPICY: squinted wincing eyes + warm flushed cheeks + small puffing mouth
+    ctx.lineWidth = 8;
     ctx.strokeStyle = ink;
-    ctx.lineWidth = 6.4;
-    ctx.beginPath();
-    ctx.moveTo(lx - 20, ey - 10);
-    ctx.lineTo(lx + 14, ey + 1);
-    ctx.lineTo(lx - 18, ey + 12);
-    ctx.moveTo(rx + 20, ey - 10);
-    ctx.lineTo(rx - 14, ey + 1);
-    ctx.lineTo(rx + 18, ey + 12);
     ctx.stroke();
 
-    ctx.strokeStyle = browCol;
-    ctx.lineWidth = 6.5;
+    // Little comic sweat drop on temple
+    ctx.fillStyle = '#79bee8';
     ctx.beginPath();
-    ctx.moveTo(lx - 22, ey - 36);
-    ctx.lineTo(lx + 18, ey - 24);
-    ctx.moveTo(rx + 22, ey - 36);
-    ctx.lineTo(rx - 18, ey - 24);
-    ctx.stroke();
-
-    ctx.fillStyle = '#9b3528';
-    ctx.beginPath();
-    ctx.ellipse(256, 362, 22, 13, 0, 0, Math.PI * 2);
+    ctx.moveTo(418, 124);
+    ctx.quadraticCurveTo(442, 166, 418, 180);
+    ctx.quadraticCurveTo(394, 166, 418, 124);
     ctx.fill();
-    ctx.strokeStyle = lipCol;
-    ctx.lineWidth = 4;
+  } else if (expr === 'yum') {
+    // Sparkling golden stars + delighted laughing grin!
+    const drawStar = (cx: number, cy: number, outerR: number, innerR: number) => {
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4 - Math.PI / 2;
+        const r = i % 2 === 0 ? outerR : innerR;
+        const px = cx + Math.cos(a) * r;
+        const py = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#f2b738';
+      ctx.fill();
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = ink;
+      ctx.stroke();
+    };
+    drawStar(lx, ey, 40, 17);
+    drawStar(rx, ey, 40, 17);
+
+    // Happy lifted brows
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(lx - 30, ey - 66);
+    ctx.quadraticCurveTo(lx, ey - 84, lx + 30, ey - 66);
+    ctx.moveTo(rx - 30, ey - 66);
+    ctx.quadraticCurveTo(rx, ey - 84, rx + 30, ey - 66);
+    ctx.stroke();
+
+    // Big joyful open grin
+    ctx.fillStyle = '#a4382c';
+    ctx.beginPath();
+    ctx.arc(256, 354, 48, 0.04 * Math.PI, 0.96 * Math.PI);
+    ctx.closePath();
+    ctx.fill();
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = ink;
+    ctx.stroke();
+    // Little happy tongue
+    ctx.fillStyle = '#e88276';
+    ctx.beginPath();
+    ctx.ellipse(256, 384, 24, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // SPICY! Squeezed > < eyes + flushed wavy mouth!
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.moveTo(lx - 34, ey - 28);
+    ctx.lineTo(lx + 26, ey);
+    ctx.lineTo(lx - 34, ey + 28);
+    ctx.moveTo(rx + 34, ey - 28);
+    ctx.lineTo(rx - 26, ey);
+    ctx.lineTo(rx + 34, ey + 28);
+    ctx.stroke();
+
+    // Furrowed spicy brows
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.moveTo(lx - 34, ey - 66);
+    ctx.lineTo(lx + 30, ey - 46);
+    ctx.moveTo(rx + 34, ey - 66);
+    ctx.lineTo(rx - 30, ey - 46);
+    ctx.stroke();
+
+    // Wavy panting mouth + tongue out!
+    ctx.fillStyle = '#b63122';
+    ctx.beginPath();
+    ctx.ellipse(256, 376, 40, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = ink;
+    ctx.stroke();
+    ctx.fillStyle = '#f07b72';
+    ctx.beginPath();
+    ctx.ellipse(270, 396, 20, 24, 0.15, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
   }
 
@@ -257,16 +278,17 @@ export function createExpressionBank(): ExpressionBank {
           const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           mats.forEach((m, idx) => {
             if (m && m.name.startsWith('mat_face')) {
+              // Clone face material once per character instance so each actor has independent expressions!
               if (!m.userData._clonedFace) {
                 const cloned = (m as THREE.MeshStandardMaterial).clone();
                 cloned.userData._clonedFace = true;
                 cloned.transparent = true;
                 cloned.opacity = 1.0;
-                cloned.alphaTest = 0.04;
+                cloned.alphaTest = 0.05;
                 cloned.depthWrite = false;
                 cloned.polygonOffset = true;
                 cloned.polygonOffsetFactor = -2;
-                cloned.roughness = 0.62;
+                cloned.roughness = 0.72;
                 if (Array.isArray(mesh.material)) {
                   mesh.material[idx] = cloned;
                 } else {

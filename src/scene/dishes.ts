@@ -169,7 +169,7 @@ export const STARTER_RECIPES: RecipeDef[] = [
     isFusion: false,
     cookSec: 3.6,
     shortShock: '粒粒金黄',
-    shortYum: '真香光盘',
+    shortYum: '吃得精光',
   },
   {
     id: 'boiled_dumplings',
@@ -203,7 +203,7 @@ export const STARTER_RECIPES: RecipeDef[] = [
     isFusion: true,
     cookSec: 4.2,
     shortShock: '浇芝士?!',
-    shortYum: '拉丝真香',
+    shortYum: '酥脆拉丝',
   },
   {
     id: 'pineapple_mapo_tofu',
