@@ -1,0 +1,39 @@
+{
+  "errors": [],
+  "failedRequests": [],
+  "metricsDayHigh": {
+    "fps": 0.1,
+    "drawCalls": 598,
+    "triangles": 137098,
+    "geometries": 531,
+    "textures": 43,
+    "width": 1440,
+    "height": 840,
+    "pixelRatio": 1,
+    "highQuality": true,
+    "avgFrameMs": 6995.9
+  },
+  "metricsUpgraded": {
+    "fps": 60,
+    "drawCalls": 643,
+    "triangles": 138990,
+    "geometries": 566,
+    "textures": 50,
+    "width": 1440,
+    "height": 840,
+    "pixelRatio": 1,
+    "highQuality": true
+  },
+  "metricsMobileLow": {
+    "fps": 2.8,
+    "drawCalls": 598,
+    "triangles": 137098,
+    "geometries": 531,
+    "textures": 43,
+    "width": 844,
+    "height": 390,
+    "pixelRatio": 1.15,
+    "highQuality": false,
+    "avgFrameMs": 358.7
+  }
+}
