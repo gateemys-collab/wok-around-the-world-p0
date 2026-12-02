@@ -17,6 +17,18 @@
     "checkedOut": true,
     "dirtyBeforeWash": 2,
     "washed": true,
+    "chefBeforeWash": {
+      "x": -1.35,
+      "z": -2.68,
+      "task": "wok",
+      "sousVisible": false
+    },
+    "chefDuringWash": {
+      "x": -2.95,
+      "z": -2.92,
+      "task": "scrub_sink",
+      "sousVisible": false
+    },
     "cleanBeforeWash": 4,
     "cleanAfterWash": 6,
     "cashBefore": 42,
@@ -30,37 +42,37 @@
   },
   "metricsDayHigh": {
     "fps": 0.3,
-    "drawCalls": 674,
-    "triangles": 165240,
-    "geometries": 567,
-    "textures": 179,
+    "drawCalls": 686,
+    "triangles": 164932,
+    "geometries": 579,
+    "textures": 191,
     "width": 1440,
     "height": 840,
     "pixelRatio": 1,
     "highQuality": true,
-    "avgFrameMs": 2898.8
+    "avgFrameMs": 2973
   },
   "metricsUpgraded": {
     "fps": 60,
-    "drawCalls": 745,
-    "triangles": 167464,
-    "geometries": 677,
-    "textures": 193,
+    "drawCalls": 808,
+    "triangles": 179790,
+    "geometries": 747,
+    "textures": 220,
     "width": 1440,
     "height": 840,
     "pixelRatio": 1,
     "highQuality": true
   },
   "metricsMobileLow": {
-    "fps": 0.8,
-    "drawCalls": 674,
-    "triangles": 165240,
-    "geometries": 567,
-    "textures": 179,
+    "fps": 0.9,
+    "drawCalls": 686,
+    "triangles": 164932,
+    "geometries": 579,
+    "textures": 191,
     "width": 844,
     "height": 390,
     "pixelRatio": 1.15,
     "highQuality": false,
-    "avgFrameMs": 1226.4
+    "avgFrameMs": 1141.6
   }
 }

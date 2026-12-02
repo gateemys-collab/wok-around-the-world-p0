@@ -181,7 +181,8 @@ async function bootstrap() {
     ndc.x = (clientX / window.innerWidth) * 2 - 1;
     ndc.y = -(clientY / window.innerHeight) * 2 + 1;
     raycaster.setFromCamera(ndc, camera);
-    const hits = raycaster.intersectObjects(diorama.interactiveTargets, true);
+    const targets = [...diorama.interactiveTargets, ...simulation.getCharacterHitTargets()];
+    const hits = raycaster.intersectObjects(targets, true);
     for (const h of hits) {
       if (!h.object.visible) continue;
       let cur: THREE.Object3D | null = h.object;
@@ -205,10 +206,16 @@ async function bootstrap() {
     { x: number; y: number; startX: number; startY: number; moved: number; button: number }
   >();
   let lastPinchDist = 0;
+  let lastHoverCheck = 0;
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('pointerleave', () => {
+    diorama.setHoverHighlight(null);
+    canvas.style.cursor = 'grab';
+  });
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
+    diorama.setHoverHighlight(null);
     pointers.set(e.pointerId, {
       x: e.clientX,
       y: e.clientY,
@@ -225,7 +232,20 @@ async function bootstrap() {
 
   canvas.addEventListener('pointermove', (e) => {
     const prev = pointers.get(e.pointerId);
-    if (!prev) return;
+    if (!prev) {
+      // Hover feedback: highlight interactive 3D tables, customers, courier, sink, fridge, woks!
+      if (pointers.size === 0 && simulation.mode === 'service') {
+        const now = performance.now();
+        if (now - lastHoverCheck > 45) {
+          lastHoverCheck = now;
+          const hit = pick3DStation(e.clientX, e.clientY);
+          const info = hit ? simulation.getHitHoverInfo(hit) : null;
+          diorama.setHoverHighlight(info?.pos ?? null, info?.radius);
+          canvas.style.cursor = info ? 'pointer' : 'grab';
+        }
+      }
+      return;
+    }
     const dx = e.clientX - prev.x;
     const dy = e.clientY - prev.y;
     prev.x = e.clientX;
@@ -263,7 +283,7 @@ async function bootstrap() {
     pointers.delete(e.pointerId);
     if (pointers.size < 2) lastPinchDist = 0;
 
-    // Clean short tap directly on a 3D station (Sink, Fridge, Wok, Pass, Table)!
+    // Clean short tap directly on a 3D station, customer, or courier!
     if (prev && prev.button === 0 && prev.moved < 8) {
       const hit = pick3DStation(e.clientX, e.clientY);
       if (hit) {
@@ -538,55 +558,55 @@ async function bootstrap() {
     {
       key: 'bistroChairs',
       icon: 'chair',
-      title: '胡桃木布艺椅',
-      effect: '顾客小费 +15%',
+      title: '暖木桌布＋烛光雅座',
+      effect: '亚麻桌旗·烛光·丝绒椅 · 小费+15%',
       cost: 45,
       apply: () => diorama.setFurnitureStyle('bistro'),
     },
     {
       key: 'takeoutUpgraded',
       icon: 'scooter',
-      title: '外卖自取货架',
-      effect: '外卖单价 +30% · 更耐心',
+      title: '外卖保温自取货架',
+      effect: '外卖单价 +30% · 骑手更耐心',
       cost: 55,
       apply: () => diorama.setTakeoutUpgrade(true),
     },
     {
       key: 'teaDispenser',
       icon: 'tea',
-      title: '自动保温茶桶',
-      effect: '耐心偏低自动续茶 · 解放双手',
+      title: '紫砂功夫茶台',
+      effect: '大堂3D茶台 · 自动续热茶稳情绪',
       cost: 60,
-      apply: () => {},
+      apply: () => diorama.setTeaStationUpgrade(true),
     },
     {
       key: 'kitchenUpgraded',
       icon: 'wok',
       title: '三头猛火灶＋保温桥',
-      effect: '双锅并行炒菜 · 更大锅气区',
+      effect: '双锅并行猛炒 · 更大锅气黄金区',
       cost: 65,
       apply: () => diorama.setKitchenTier('upgraded'),
     },
     {
       key: 'dishwasher',
       icon: 'dish_auto',
-      title: '商用洗碗机',
-      effect: '脏盘自动洗净 · 告别卡盘',
+      title: '商用高温洗碗机',
+      effect: '水槽旁3D洗碗机 · 脏盘自动洗净',
       cost: 70,
-      apply: () => {},
+      apply: () => diorama.setDishwasherUpgrade(true),
     },
     {
       key: 'autoRestock',
       icon: 'bot_auto',
-      title: '帮厨自动补货',
-      effect: '断货自动从冰箱补料',
+      title: '雇佣帮厨小徒弟',
+      effect: '真3D帮厨小宝 · 忙前忙后补料洗碗',
       cost: 75,
       apply: () => {},
     },
     {
       key: 'expandedTables',
       icon: 'shop',
-      title: '扩建第 6 张餐桌',
+      title: '扩建第 6 张雅座',
       effect: '客容 +2 · 餐盘上限 +3',
       cost: 80,
       apply: () => {
@@ -599,6 +619,8 @@ async function bootstrap() {
   ];
 
   diorama.setTakeoutUpgrade(false);
+  diorama.setDishwasherUpgrade(false);
+  diorama.setTeaStationUpgrade(false);
 
   const renderUpgradeShop = () => {
     shopCashLabel.textContent = `$${simulation.cash}`;
@@ -717,13 +739,13 @@ async function bootstrap() {
       selTicket.recipe.method === kbMethod;
 
     // Live interactive slot preview: shows [Base] + ([Twist ×]) + [Method]
-    const bHtml = renderIcon(kbBase, 15);
-    const mHtml = renderIcon(kbMethod, 15);
-    const checkHtml = isMatch ? renderIcon('check', 13) : '';
+    const bHtml = renderIcon(kbBase, 18);
+    const mHtml = renderIcon(kbMethod, 18);
+    const checkHtml = isMatch ? renderIcon('check', 15) : '';
     if (kbTwist === 'classic') {
       kbPreviewEl.innerHTML = `${checkHtml}<span class="formula-icons">${bHtml}<span class="f-plus">+</span>${mHtml}</span>`;
     } else {
-      kbPreviewEl.innerHTML = `${checkHtml}<span class="formula-icons">${bHtml}<span class="f-plus">+</span><button type="button" class="kb-twist-clear" title="点击取消加料">${renderIcon(kbTwist, 14)}<span>×</span></button><span class="f-plus">+</span>${mHtml}</span>`;
+      kbPreviewEl.innerHTML = `${checkHtml}<span class="formula-icons">${bHtml}<span class="f-plus">+</span><button type="button" class="kb-twist-clear" title="点击取消加料">${renderIcon(kbTwist, 17)}<span>×</span></button><span class="f-plus">+</span>${mHtml}</span>`;
       const clr = kbPreviewEl.querySelector<HTMLButtonElement>('.kb-twist-clear');
       clr?.addEventListener('click', () => {
         kbTwist = 'classic';
@@ -736,12 +758,34 @@ async function bootstrap() {
     btnFireWok.classList.toggle('matched', isMatch);
   };
 
+  const BASE_SHORT: Record<BaseKind, string> = {
+    dumpling: '饺子',
+    mapo: '麻婆',
+    kung_pao: '鸡丁',
+    rice: '炒饭',
+    bao: '小笼',
+    mantou: '馒头',
+  };
+  const TWIST_SHORT: Record<TwistKind, string> = {
+    classic: '本味',
+    cheese: '芝士',
+    pineapple: '菠萝',
+    choco: '黑巧',
+    icecream: '冰球',
+    bacon: '培根',
+  };
+  const METHOD_SHORT: Record<MethodKind, string> = {
+    wok: '猛炒',
+    fry: '油炸',
+    steam: '清蒸',
+  };
+
   FUSION_BASES.forEach((b, idx) => {
     const btn = document.createElement('button');
     btn.className = 'kb-btn';
     btn.dataset.val = b.id;
     btn.title = `${b.label}（主料）`;
-    btn.innerHTML = `${renderIcon(b.icon, 20)}<span class="stock-tag"></span>`;
+    btn.innerHTML = `${renderIcon(b.icon, 24)}<span class="kb-lbl">${BASE_SHORT[b.id]}</span><span class="stock-tag"></span>`;
     const tag = btn.querySelector('.stock-tag') as HTMLSpanElement;
     btn.addEventListener('click', () => {
       kbBase = b.id;
@@ -758,7 +802,7 @@ async function bootstrap() {
     btn.className = 'kb-btn';
     btn.dataset.val = t.id;
     btn.title = `${t.label}（可选加料，再点一次取消）`;
-    btn.innerHTML = `${renderIcon(t.icon, 20)}<span class="stock-tag"></span>`;
+    btn.innerHTML = `${renderIcon(t.icon, 24)}<span class="kb-lbl">${TWIST_SHORT[t.id]}</span><span class="stock-tag"></span>`;
     const tag = btn.querySelector('.stock-tag') as HTMLSpanElement;
     const sk = getTwistStockKey(t.id)!;
     btn.addEventListener('click', () => {
@@ -775,7 +819,7 @@ async function bootstrap() {
     btn.className = 'kb-btn';
     btn.dataset.val = m.id;
     btn.title = `${m.label}（火候）`;
-    btn.innerHTML = renderIcon(m.icon, 20);
+    btn.innerHTML = `${renderIcon(m.icon, 24)}<span class="kb-lbl">${METHOD_SHORT[m.id]}</span>`;
     btn.addEventListener('click', () => {
       kbMethod = m.id;
       sfx.ingredientPlop(idx + 4);
@@ -942,7 +986,7 @@ async function bootstrap() {
     const h = window.innerHeight;
     const isCompact = w <= 860;
     const safeTop = isCompact ? 82 : 96;
-    const safeBottom = isCompact ? h - 118 : h - 108;
+    const safeBottom = isCompact ? h - 126 : h - 124;
     const safeLeft = isCompact ? 62 : 78;
     const safeRight = activeDrawerTab !== null && w > 900 ? w - 375 : w - (isCompact ? 62 : 78);
 
@@ -1014,7 +1058,7 @@ async function bootstrap() {
         ? `<button type="button" class="sb-tea-btn">${renderIcon(item.secondaryAction.icon, 12)}${item.secondaryAction.label}</button>`
         : '';
       const contentHtml = item.textHtml ?? `<span>${item.text}</span>`;
-      const html = `<div class="sb-row">${renderIcon(item.icon, 15)}${contentHtml}${subHtml}${teaHtml}</div>${barHtml}`;
+      const html = `<div class="sb-row">${renderIcon(item.icon, 18)}${contentHtml}${subHtml}${teaHtml}</div>${barHtml}`;
       if (entry.lastHtml !== html) {
         el.innerHTML = html;
         entry.lastHtml = html;
@@ -1165,7 +1209,7 @@ async function bootstrap() {
         for (const t of st.pendingTickets) {
           const btn = document.createElement('button');
           btn.className = `kb-ticket${t.id === st.selectedTicketId ? ' active' : ''}`;
-          btn.innerHTML = `<span>${t.label}</span>${renderFormulaHtml(t.recipe.base, t.recipe.twist, t.recipe.method, 14)}`;
+          btn.innerHTML = `<span>${t.label}</span>${renderFormulaHtml(t.recipe.base, t.recipe.twist, t.recipe.method, 17)}`;
           btn.addEventListener('click', () => {
             simulation.handleAction({ kind: 'select_ticket', ticketId: t.id });
             refreshAssemblySelection();
@@ -1308,6 +1352,7 @@ async function bootstrap() {
       labMethod = found.method;
       syncLabRecipe(found);
     },
+    getChefDebug: () => simulation.getChefDebug(),
     applyUpgradeShowcase: () => {
       simulation.upgrades.bistroChairs = true;
       simulation.upgrades.expandedTables = true;
@@ -1320,6 +1365,8 @@ async function bootstrap() {
       diorama.setExpansion(true);
       diorama.setKitchenTier('upgraded');
       diorama.setTakeoutUpgrade(true);
+      diorama.setDishwasherUpgrade(true);
+      diorama.setTeaStationUpgrade(true);
       diorama.setSignboardStyle('modern');
       diorama.setFloorStyle('terrazzo');
       diorama.setWallStyle('celadon');

@@ -137,8 +137,11 @@ def run():
             window.__WOK_P0__.stepSim(110, 0.05);
             const checkedOut = window.__WOK_P0__.handleAction({ kind: 'checkout', tableIndex: 0 });
             const beforeWash = window.__WOK_P0__.getHudState();
-            // 7) Wash dirty plates at 3D Double-Basin Sink (triggers live faucet stream + soap suds!)
+            // 7) Wash dirty plates at 3D Double-Basin Sink (Chef Zhang physically runs to Sink + faucet stream!)
+            const chefBeforeWash = window.__WOK_P0__.getChefDebug();
             const washed = window.__WOK_P0__.handleAction({ kind: 'wash_sink' });
+            window.__WOK_P0__.stepSim(18, 0.05);
+            const chefDuringWash = window.__WOK_P0__.getChefDebug();
             const afterWash = window.__WOK_P0__.getHudState();
             const finalState = window.__WOK_P0__.getHudState();
             return {
@@ -154,6 +157,8 @@ def run():
                 checkedOut,
                 dirtyBeforeWash: beforeWash.dirtyPlates,
                 washed,
+                chefBeforeWash,
+                chefDuringWash,
                 cleanBeforeWash: beforeWash.cleanPlates,
                 cleanAfterWash: afterWash.cleanPlates,
                 cashBefore: before.cash,
@@ -172,7 +177,7 @@ def run():
         page.evaluate("() => { window.__WOK_P0__.setTimeMode('night'); window.__WOK_P0__.setPreset('overview'); }")
         snap('02-night-overview.jpg')
 
-        # 3. Kitchen Close-up (Day — live wok food tossing + running faucet suds!)
+        # 3. Kitchen Close-up (Day — live wok food tossing + Chef Zhang + running faucet suds!)
         page.evaluate("""() => {
             window.__WOK_P0__.setTimeMode('day');
             window.__WOK_P0__.setPreset('kitchen');
@@ -185,15 +190,15 @@ def run():
         }""")
         snap('03-kitchen-closeup.jpg')
 
-        # 4. Dining Area Close-up — Diversified cast + Shock reaction!
+        # 4. Dining Area Close-up — Refined 1:5.5 figurines + Shock reaction!
         page.evaluate("() => { window.__WOK_P0__.setPreset('dining'); window.__WOK_P0__.triggerTaste('pineapple_mapo_tofu'); window.__WOK_P0__.stepSim(8, 0.05); }")
         snap('04-dining-closeup.jpg')
 
-        # 4b. Dining Area Close-up — Starry-Eye Yum reaction!
+        # 4b. Dining Area Close-up — Yum reaction!
         page.evaluate("() => { window.__WOK_P0__.stepSim(52, 0.05); }")
         snap('04b-dining-yum-reaction.jpg')
 
-        # 5. Storefront Exterior (Day) — NYC Fusion Specials chalkboard + Marcus backward cap courier!
+        # 5. Storefront Exterior (Day) — NYC Fusion Specials chalkboard + Marcus courier!
         page.evaluate("() => { window.__WOK_P0__.setPreset('storefront'); window.__WOK_P0__.setFunnyMenu(true); window.__WOK_P0__.stepSim(8, 0.05); }")
         snap('05-storefront-exterior.jpg')
 
@@ -207,10 +212,12 @@ def run():
         page.evaluate("() => { window.__WOK_P0__.selectDish('custom_bao_choco_steam'); }")
         snap('06c-dishes-icecream-mantou.jpg')
 
-        # 7. Real Upgrade Shop Showcase (with Automation Upgrades: Tea Dispenser, Dishwasher, Auto-Restock!)
+        # 7. Real Upgrade Shop Showcase (Linen table runners & candles, 3D Dishwasher, 3D Tea Station, live Sous-Chef Xiao-Bao!)
         page.evaluate("() => { window.__WOK_P0__.openDrawer('customize'); window.__WOK_P0__.setPreset('overview'); }")
         page.click('#chk-sandbox')
-        page.evaluate("() => { window.__WOK_P0__.applyUpgradeShowcase(); }")
+        page.evaluate("() => { window.__WOK_P0__.applyUpgradeShowcase(); window.__WOK_P0__.stepSim(14, 0.05); }")
+        chef_after_upgrade = page.evaluate("() => window.__WOK_P0__.getChefDebug()")
+        print(f'Upgrade showcase chef/sous check: {chef_after_upgrade}', flush=True)
         snap('07-expansion-upgraded.jpg')
 
         # 8. Active Menu & Night Shift View

@@ -101,14 +101,14 @@ export const FUSION_METHODS: Array<{ id: MethodKind; label: string; icon: IconKe
 ];
 
 export function getRecipeFormulaIcons(r: RecipeDef): string {
-  return renderFormulaHtml(r.base, r.twist, r.method, 15);
+  return renderFormulaHtml(r.base, r.twist, r.method, 20);
 }
 
 export function renderFormulaHtml(
   base: BaseKind,
   twist: TwistKind,
   method: MethodKind,
-  size = 15
+  size = 20
 ): string {
   const bIcon = renderIcon(base, size);
   const mIcon = renderIcon(method, size);
