@@ -4,40 +4,42 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%239f3528'/%3E%3Ctext x='32' y='44' font-size='36' text-anchor='middle' fill='%23fcf6ea' font-family='serif'%3E%E7%A6%8F%3C/text%3E%3C/svg%3E" />
-    <title>福临门 · Fortune Wok — 《中餐馆开到海外了》P0 场景试制</title>
+    <title>福临门 · Fortune Wok — 海外中餐馆经营原型</title>
   </head>
   <body data-theme="day">
     <div id="app">
       <canvas id="scene-canvas"></canvas>
 
-      <!-- Spatial in-world minimal bubbles (projected from 3D) -->
-      <div id="spatial-layer" aria-hidden="true"></div>
+      <!-- Interactive 3D-projected action badges & floating +$ popups -->
+      <div id="spatial-layer"></div>
 
       <!-- Loading screen -->
       <div id="loading-overlay">
         <div class="loading-card">
           <div class="loading-seal">福</div>
           <div class="loading-title">福临门 · Fortune Wok</div>
-          <div class="loading-sub">正在布置纽约街区微缩餐馆与 PBR 材质…</div>
+          <div class="loading-sub">开火备菜中…</div>
           <div class="loading-bar"><div id="loading-fill"></div></div>
         </div>
       </div>
 
-      <!-- Top-Left: Compact Restaurant Nameplate & Live Status Pill (Two Point / Minami Lane inspired) -->
+      <!-- Top-Left: Compact Live Game HUD (Day, Clock, Cash, Dual Rep) -->
       <header class="hud-top-left">
         <div class="store-pill">
           <span class="store-seal" aria-hidden="true">福</span>
           <div class="store-meta">
             <div class="store-title-row">
-              <strong id="hud-store-name">福临门</strong>
-              <span class="store-en">Fortune Wok</span>
-              <span class="status-dot" id="hud-status-dot"></span>
-              <span class="status-text" id="hud-status-text">营业演示中</span>
+              <strong id="hud-day-label">第 1 天</strong>
+              <span class="clock-chip" id="hud-clock">11:30</span>
+              <span class="cash-chip" id="hud-cash">$35</span>
             </div>
+            <div class="day-bar-track"><div class="day-bar-fill" id="hud-day-fill"></div></div>
             <div class="store-sub-row">
-              <span id="hud-time-label">纽约下东区 · 午间晴光</span>
+              <span title="华人老乡口碑">🏮 <b id="hud-trad">62</b></span>
               <span class="sep">·</span>
-              <span id="hud-guest-count">在店顾客 4</span>
+              <span title="本地街区人气">🗽 <b id="hud-local">58</b></span>
+              <span class="sep">·</span>
+              <span title="今日出单">🍽️ <b id="hud-served">0</b></span>
               <span class="sep">·</span>
               <span id="hud-perf-mini">60 FPS</span>
             </div>
@@ -45,196 +47,188 @@
         </div>
       </header>
 
-      <!-- Top-Right: Restrained Control Capsules -->
+      <!-- Top-Right: Compact Controls -->
       <div class="hud-top-right">
-        <div class="pill-group" role="group" aria-label="日夜与演示控制">
-          <button class="pill-btn active" id="btn-day" title="白天自然光">☀️ 白天</button>
-          <button class="pill-btn" id="btn-night" title="夜晚暖光氛围">🌙 夜晚</button>
+        <div class="pill-group" role="group" aria-label="玩法模式">
+          <button class="pill-btn active" id="btn-mode-service" title="手动接单、抢锅气、端菜收钱">🍳 经营</button>
+          <button class="pill-btn" id="btn-mode-showcase" title="自动营业轻松观赏">👀 自动</button>
         </div>
 
-        <div class="pill-group" role="group" aria-label="营业演示控制">
-          <button class="pill-btn active" id="btn-demo" title="开启动态营业演示">▶ 营业</button>
-          <button class="pill-btn" id="btn-pause" title="暂停/继续场景">⏸ 暂停</button>
+        <div class="pill-group" role="group" aria-label="日夜光影">
+          <button class="pill-btn active" id="btn-day" title="白天自然光">☀️</button>
+          <button class="pill-btn" id="btn-night" title="夜晚暖光">🌙</button>
         </div>
 
-        <div class="pill-group" role="group" aria-label="画质与空间提示">
-          <button class="pill-btn active" id="btn-bubbles" title="开关场景内状态气泡">💬 提示</button>
-          <button class="pill-btn active" id="btn-quality" title="切换高/低画质">✦ 高画质</button>
-          <button class="pill-btn" id="btn-clean" title="纯观景模式（隐藏界面）">👁 观景</button>
+        <div class="pill-group" role="group" aria-label="声音暂停画质">
+          <button class="pill-btn active" id="btn-sfx" title="音效开关">🔊</button>
+          <button class="pill-btn" id="btn-pause" title="暂停/继续">⏸</button>
+          <button class="pill-btn active" id="btn-quality" title="高/低画质">✦</button>
+          <button class="pill-btn" id="btn-clean" title="纯观景">👁</button>
         </div>
       </div>
 
-      <!-- Bottom-Left: Camera Presets & Zoom Pill -->
+      <!-- Bottom-Left: Camera Presets & Zoom -->
       <div class="hud-bottom-left">
         <div class="pill-group cam-group" role="group" aria-label="镜头机位">
           <button class="pill-btn active" data-cam="overview">全景</button>
           <button class="pill-btn" data-cam="kitchen">明厨</button>
-          <button class="pill-btn" data-cam="dining">用餐区</button>
-          <button class="pill-btn" data-cam="storefront">临街外观</button>
+          <button class="pill-btn" data-cam="dining">大厅</button>
+          <button class="pill-btn" data-cam="storefront">店外</button>
         </div>
         <div class="pill-group zoom-group" role="group" aria-label="镜头缩放">
-          <button class="pill-btn icon-only" id="btn-zoom-in" title="放大镜头">＋</button>
-          <button class="pill-btn icon-only" id="btn-zoom-out" title="缩小镜头">－</button>
-          <button class="pill-btn icon-only" id="btn-cam-reset" title="重置视角">↺</button>
+          <button class="pill-btn icon-only" id="btn-zoom-in" title="放大">＋</button>
+          <button class="pill-btn icon-only" id="btn-zoom-out" title="缩小">－</button>
+          <button class="pill-btn icon-only" id="btn-cam-reset" title="重置">↺</button>
         </div>
       </div>
 
-      <!-- Bottom-Right: Drawer Trigger Dock (Collapsed by default so 85%+ diorama stays clear!) -->
-      <nav class="hud-dock" aria-label="P0 试制功能坞">
+      <!-- Bottom-Right: Playable Management Dock -->
+      <nav class="hud-dock" aria-label="经营功能坞">
         <button class="dock-btn" data-tab="dishes">
-          <span class="dock-icon">🥟</span>
-          <span class="dock-label">菜品试制</span>
+          <span class="dock-icon">🧪</span>
+          <span class="dock-label">研发台</span>
         </button>
         <button class="dock-btn" data-tab="customize">
-          <span class="dock-icon">🪑</span>
-          <span class="dock-label">场景扩展</span>
+          <span class="dock-icon">🏪</span>
+          <span class="dock-label">扩店升级</span>
         </button>
         <button class="dock-btn" data-tab="biz">
-          <span class="dock-icon">🧾</span>
-          <span class="dock-label">经营面板</span>
+          <span class="dock-icon">📋</span>
+          <span class="dock-label">今日菜单</span>
         </button>
       </nav>
 
       <!-- Floating Restore Button when in Clean View Mode -->
       <button id="btn-exit-clean" class="exit-clean-btn hidden">恢复界面</button>
 
-      <!-- Collapsible Right Floating Side Drawer (Warm Paper/Walnut Frosted Glass) -->
+      <!-- End-of-Day Settlement Receipt Modal -->
+      <div id="day-modal" class="day-modal hidden" role="dialog" aria-modal="true">
+        <div class="receipt-card">
+          <div class="receipt-head">
+            <span class="store-seal">福</span>
+            <div>
+              <h2 id="rcpt-title">第 1 天 · 打烊结算</h2>
+              <div class="rcpt-sub">FORTUNE WOK · DAILY RECEIPT</div>
+            </div>
+          </div>
+          <div class="receipt-rows">
+            <div class="rcpt-line"><span>今日出单</span><b id="rcpt-served">0 单</b></div>
+            <div class="rcpt-line"><span>🔥 黄金锅气</span><b id="rcpt-wokhei">0 次</b></div>
+            <div class="rcpt-line"><span>餐费收入</span><b id="rcpt-gross">+$0</b></div>
+            <div class="rcpt-line"><span>小费奖金</span><b id="rcpt-tips">+$0</b></div>
+            <div class="rcpt-line neg"><span>纽约店租</span><b id="rcpt-rent">-$35</b></div>
+            <div class="rcpt-divider"></div>
+            <div class="rcpt-line total"><span>本日净收</span><b id="rcpt-net">$0</b></div>
+            <div class="rcpt-line"><span>当前现金</span><b id="rcpt-cash">$35</b></div>
+          </div>
+          <div class="rcpt-rep-row">
+            <span>🏮 老乡口碑 <b id="rcpt-trad">62</b></span>
+            <span>🗽 本地人气 <b id="rcpt-local">58</b></span>
+          </div>
+          <div class="rcpt-actions">
+            <button class="seg-btn" id="btn-rcpt-lab">🧪 研发新菜</button>
+            <button class="seg-btn" id="btn-rcpt-shop">🏪 扩店升级</button>
+          </div>
+          <button class="action-btn" id="btn-next-day">▶ 开启第 2 天营业</button>
+        </div>
+      </div>
+
+      <!-- Collapsible Right Floating Side Drawer -->
       <aside id="side-drawer" class="side-drawer collapsed" aria-label="功能抽屉">
         <div class="drawer-header">
           <div class="drawer-tabs">
-            <button class="drawer-tab active" data-tab="dishes">菜品试制</button>
-            <button class="drawer-tab" data-tab="customize">场景扩展</button>
-            <button class="drawer-tab" data-tab="biz">经营试制</button>
+            <button class="drawer-tab active" data-tab="dishes">🧪 研发台</button>
+            <button class="drawer-tab" data-tab="customize">🏪 扩店升级</button>
+            <button class="drawer-tab" data-tab="biz">📋 菜单</button>
           </div>
-          <button class="drawer-close" id="btn-drawer-close" title="收起面板">✕</button>
+          <button class="drawer-close" id="btn-drawer-close" title="收起">✕</button>
         </div>
 
         <div class="drawer-body">
-          <!-- TAB 1: Modular 3D Dish Prototyping -->
+          <!-- TAB 1: Interactive Fusion Recipe Lab & 3D Dish Turntable -->
           <section class="tab-pane active" id="pane-dishes">
             <div class="dish-stage-wrap">
               <canvas id="dish-canvas"></canvas>
-              <span class="dish-badge" id="dish-type-badge">传统经典</span>
-              <span class="dish-hint">拖动可 360° 观察</span>
+              <span class="dish-badge" id="dish-type-badge">镇店招牌</span>
+              <span class="dish-hint">拖动 360°</span>
             </div>
 
             <div class="dish-info-head">
-              <div>
-                <h3 id="dish-name-zh">宫保鸡丁</h3>
-                <div class="dish-en" id="dish-name-en">Kung Pao Chicken</div>
-              </div>
-              <div class="dish-price-tag" id="dish-style-tag">家常中餐盘</div>
+              <h3 id="dish-name-zh">宫保鸡丁</h3>
+              <div class="dish-price-tag" id="dish-price-tag">$16</div>
             </div>
             <div class="flavor-meters">
               <div class="meter-pill">
-                <span>🤯 文化冲击</span>
-                <b id="dish-shock-dots">●○○○○</b>
+                <span>🏮 传统</span>
+                <b id="dish-trad-dots">●●●●●</b>
               </div>
               <div class="meter-pill">
-                <span>😋 真香上头</span>
-                <b id="dish-yum-dots">●●●●●</b>
+                <span>🗽 本地</span>
+                <b id="dish-local-dots">●●●●○</b>
               </div>
             </div>
-            <p class="dish-desc" id="dish-desc"></p>
 
-            <div class="section-label">8 道试制菜（传统经典 × 整活融合）</div>
+            <div class="section-label">① 选基底</div>
+            <div class="seg-group" id="lab-base"></div>
+
+            <div class="section-label">② 加跨界配料</div>
+            <div class="seg-group" id="lab-twist"></div>
+
+            <div class="section-label">③ 选做法</div>
+            <div class="seg-group" id="lab-method"></div>
+
+            <div class="lab-action-row">
+              <button class="action-btn" id="btn-add-menu">＋ 加入今日菜单</button>
+              <button class="seg-btn" id="btn-serve-dish">🍽️ 试吃</button>
+            </div>
+
+            <div class="section-label">快速查看招牌菜</div>
             <div class="dish-grid" id="dish-preset-grid"></div>
-
-            <div class="section-label">组件复用实时拼装测试</div>
-            <div class="mod-controls">
-              <div class="mod-row">
-                <span>容器</span>
-                <div class="seg-group" id="mod-container">
-                  <button data-val="plate" class="seg-btn active">陶瓷盘</button>
-                  <button data-val="bowl" class="seg-btn">瓷碗</button>
-                  <button data-val="slate" class="seg-btn">精致岩板</button>
-                </div>
-              </div>
-              <div class="mod-row">
-                <span>特色配料</span>
-                <div class="seg-group" id="mod-topping">
-                  <button data-val="none" class="seg-btn active">原味</button>
-                  <button data-val="cheese" class="seg-btn">融化芝士</button>
-                  <button data-val="pineapple" class="seg-btn">金黄菠萝</button>
-                  <button data-val="chili" class="seg-btn">重辣红油</button>
-                </div>
-              </div>
-              <div class="mod-row">
-                <span>整活互动</span>
-                <button class="action-btn" id="btn-serve-dish">🍽️ 端给顾客试吃（看现场表情反应！）</button>
-              </div>
-            </div>
           </section>
 
-          <!-- TAB 2: Scene Extensibility & Slot Swapping -->
+          <!-- TAB 2: Upgrade Shop & Diorama Customization -->
           <section class="tab-pane" id="pane-customize">
-            <p class="pane-intro">实时验证槽位替换、家具升级、材质更换、用餐区扩建与整活彩蛋。</p>
-
-            <div class="custom-block">
-              <div class="section-label">用餐区桌椅样式</div>
-              <div class="seg-group" id="opt-furniture">
-                <button data-val="classic" class="seg-btn active">暖橡木曲背椅</button>
-                <button data-val="bistro" class="seg-btn">胡桃木布艺椅</button>
-              </div>
+            <div class="shop-top-bar">
+              <span>现金：<b id="shop-cash-label">$35</b></span>
+              <label class="sandbox-chk">
+                <input type="checkbox" id="chk-sandbox" />
+                <span>免费试装</span>
+              </label>
             </div>
 
-            <div class="custom-block">
-              <div class="section-label">用餐区规模（增设餐桌）</div>
-              <div class="seg-group" id="opt-expansion">
-                <button data-val="starter" class="seg-btn active">初期 5 桌</button>
-                <button data-val="expanded" class="seg-btn">扩建 6 桌＋挂灯</button>
-              </div>
-            </div>
+            <div class="section-label">经营设备升级（永久增益）</div>
+            <div class="upgrade-list" id="shop-upgrade-list"></div>
 
+            <div class="section-label">装修风格（提升人气）</div>
             <div class="custom-block">
-              <div class="section-label">中式厨房设备</div>
-              <div class="seg-group" id="opt-kitchen">
-                <button data-val="standard" class="seg-btn active">双头猛火灶</button>
-                <button data-val="upgraded" class="seg-btn">升级三灶＋保温桥</button>
-              </div>
-            </div>
-
-            <div class="custom-block">
-              <div class="section-label">临街中英文招牌</div>
               <div class="seg-group" id="opt-signboard">
-                <button data-val="crimson" class="seg-btn active">朱砂漆木</button>
+                <button data-val="crimson" class="seg-btn active">朱砂招牌</button>
                 <button data-val="walnut" class="seg-btn">胡桃烫金</button>
-                <button data-val="modern" class="seg-btn">现代暖灯箱</button>
+                <button data-val="modern" class="seg-btn">暖光灯箱</button>
               </div>
             </div>
-
             <div class="custom-block">
-              <div class="section-label">室内地板材质（CC0 PBR）</div>
               <div class="seg-group" id="opt-floor">
-                <button data-val="oak" class="seg-btn active">温润木地板</button>
+                <button data-val="oak" class="seg-btn active">暖木地板</button>
                 <button data-val="terrazzo" class="seg-btn">暖棕瓷砖</button>
-                <button data-val="tile" class="seg-btn">浅灰砖面</button>
+                <button data-val="tile" class="seg-btn">厨房砖面</button>
               </div>
             </div>
-
             <div class="custom-block">
-              <div class="section-label">室内墙面风格与整活彩蛋</div>
               <div class="seg-group" id="opt-wall">
-                <button data-val="cream" class="seg-btn active">米白灰泥</button>
+                <button data-val="cream" class="seg-btn active">暖泥墙面</button>
                 <button data-val="celadon" class="seg-btn">青瓷暖绿</button>
-                <button data-val="brick" class="seg-btn">复古裸砖</button>
+                <button data-val="brick" class="seg-btn">纽约裸砖</button>
               </div>
               <div class="toggle-row">
-                <span>升级外卖打包取餐架</span>
-                <label class="switch">
-                  <input type="checkbox" id="chk-takeout" checked />
-                  <span class="slider"></span>
-                </label>
-              </div>
-              <div class="toggle-row">
-                <span>中式窗畔装饰灯笼</span>
+                <span>窗畔红灯笼</span>
                 <label class="switch">
                   <input type="checkbox" id="chk-decor" checked />
                   <span class="slider"></span>
                 </label>
               </div>
               <div class="toggle-row">
-                <span>门口黑板「离谱神翻译」菜单</span>
+                <span>门口切换融合特供黑板</span>
                 <label class="switch">
                   <input type="checkbox" id="chk-funny-menu" />
                   <span class="slider"></span>
@@ -243,59 +237,27 @@
             </div>
           </section>
 
-          <!-- TAB 3: Mock Management Sidebar (UI Cohesion Preview for Future P1) -->
+          <!-- TAB 3: Active Menu & Live Shift Stats -->
           <section class="tab-pane" id="pane-biz">
-            <div class="biz-note">UI 协调度试制样本 · 参考《双点》《南街》《Chef RPG》厨房小票与餐单设计（P0 仅静态/模拟展示）</div>
-
             <div class="biz-summary-strip">
               <div class="biz-metric">
-                <span>今日预估</span>
-                <strong>$648</strong>
+                <span>今日出单</span>
+                <strong id="biz-served">0</strong>
               </div>
               <div class="biz-metric">
-                <span>社区口碑</span>
-                <strong>4.6 ★</strong>
+                <span>🔥 锅气</span>
+                <strong id="biz-wokhei">0</strong>
               </div>
               <div class="biz-metric">
-                <span>翻台率</span>
-                <strong>82%</strong>
+                <span>待炒/待上</span>
+                <strong id="biz-queue">0 / 0</strong>
               </div>
             </div>
 
-            <div class="section-label">出餐口实时小票（点击定位）</div>
-            <div class="ticket-list" id="biz-ticket-list">
-              <button class="ticket-card" data-focus="kitchen">
-                <div class="ticket-top">
-                  <span class="ticket-no">#104 · 3号桌</span>
-                  <span class="ticket-state cooking">大火翻炒中</span>
-                </div>
-                <div class="ticket-dish">宫保鸡丁 ×1 · 蛋炒饭 ×1</div>
-              </button>
-              <button class="ticket-card" data-focus="dining">
-                <div class="ticket-top">
-                  <span class="ticket-no">#105 · 1号窗边</span>
-                  <span class="ticket-state ready">待上菜</span>
-                </div>
-                <div class="ticket-dish">芝士炸饺子 ×1 <em class="tag-fusion">融合新品</em></div>
-              </button>
-              <button class="ticket-card" data-focus="storefront">
-                <div class="ticket-top">
-                  <span class="ticket-no">#W-18 · 外卖单</span>
-                  <span class="ticket-state pickup">骑手取餐中</span>
-                </div>
-                <div class="ticket-dish">菠萝麻婆豆腐 ×1 · 水饺 ×1</div>
-              </button>
-            </div>
+            <div class="section-label">当前在售菜单（顾客实时点单）</div>
+            <div class="menu-sheet" id="active-menu-list"></div>
 
-            <div class="section-label">今日主推菜单预览</div>
-            <div class="menu-sheet">
-              <div class="menu-line"><span>宫保鸡丁</span><b>$16</b></div>
-              <div class="menu-line"><span>麻婆豆腐</span><b>$14</b></div>
-              <div class="menu-line"><span>芝士炸饺子 <em>推荐</em></span><b>$13</b></div>
-              <div class="menu-line"><span>菠萝麻婆豆腐 <em>试吃</em></span><b>$15</b></div>
-            </div>
-
-            <div class="section-label">实时性能监控</div>
+            <div class="section-label">性能监控</div>
             <div class="perf-box" id="perf-detail-box">
               <div>帧率：<b id="perf-fps">--</b></div>
               <div>Draw Calls：<b id="perf-calls">--</b></div>
@@ -306,9 +268,9 @@
         </div>
       </aside>
 
-      <!-- Subtle Bottom Hint (auto-fades on desktop) -->
+      <!-- Compact Action Hint -->
       <div class="controls-hint" id="controls-hint">
-        左键拖动平移 · 右键微调角度 · 滚轮/双指缩放
+        点餐桌接单 · 点灶台抢锅气 · 点出餐口上菜 · 点金币收钱清桌
       </div>
     </div>
 

@@ -100,51 +100,63 @@ def run():
             page.screenshot(path=out, type='jpeg', quality=90, animations='disabled', timeout=60000)
             print(f'Captured {filename}', flush=True)
 
-        # 1. Day Overview (Default)
+        # 1. Day Overview (Live playable shift with clickable order / wok timing badges!)
         page.evaluate("() => { window.__WOK_P0__.setTimeMode('day'); window.__WOK_P0__.setPreset('overview'); window.__WOK_P0__.openDrawer(null); }")
         snap('01-day-overview.jpg')
 
-        # 2. Night Overview
+        # Interactive Gameplay Loop Verification: take order -> hit golden wok-hei -> serve -> checkout!
+        gameplay_check = page.evaluate("""() => {
+            const before = window.__WOK_P0__.getHudState();
+            // 1) Take order from Table 2 (David)
+            const tookOrder = window.__WOK_P0__.handleAction({ kind: 'take_order', tableIndex: 2 });
+            // 2) Step wok 0 into golden sweet spot (~0.70) and nail Wok-Hei!
+            window.__WOK_P0__.stepSim(34, 0.05);
+            const wokHit = window.__WOK_P0__.handleAction({ kind: 'wok_interact', wokIndex: 0 });
+            // 3) Step Table 0 (Chloe) to finish eating -> checkout & collect cash!
+            window.__WOK_P0__.stepSim(130, 0.05);
+            const checkedOut = window.__WOK_P0__.handleAction({ kind: 'checkout', tableIndex: 0 });
+            const after = window.__WOK_P0__.getHudState();
+            return { tookOrder, wokHit, checkedOut, cashBefore: before.cash, cashAfter: after.cash, servedAfter: after.servedToday, passCount: after.passCount };
+        }""")
+        print(f'Gameplay verification: {gameplay_check}', flush=True)
+
+        # 2. Night Overview (mid-shift with live pass badge & earned cash!)
         page.evaluate("() => { window.__WOK_P0__.setTimeMode('night'); window.__WOK_P0__.setPreset('overview'); }")
         snap('02-night-overview.jpg')
 
-        # 3. Kitchen Close-up (Day)
+        # 3. Kitchen Close-up (Day — showing sculpted Chef Zhang + live wok timing bar!)
         page.evaluate("() => { window.__WOK_P0__.setTimeMode('day'); window.__WOK_P0__.setPreset('kitchen'); }")
         snap('03-kitchen-closeup.jpg')
 
-        # 4. Dining Area Close-up — Shock reaction to Pineapple Mapo Tofu!
-        page.evaluate("() => { window.__WOK_P0__.setPreset('dining'); window.__WOK_P0__.triggerTaste('pineapple_mapo_tofu'); window.__WOK_P0__.stepSim(10, 0.05); }")
+        # 4. Dining Area Close-up — Diversified cast (Chloe skirt/beret, David blazer, Mei twin space-buns, Auntie Lin jade bun/Tang vest, Waiter Ming burgundy vest!)
+        page.evaluate("() => { window.__WOK_P0__.setPreset('dining'); window.__WOK_P0__.triggerTaste('pineapple_mapo_tofu'); window.__WOK_P0__.stepSim(8, 0.05); }")
         snap('04-dining-closeup.jpg')
 
-        # 4b. Dining Area Close-up — 3 seconds later: "真香" Starry-Eye Yum reaction!
-        page.evaluate("() => { window.__WOK_P0__.stepSim(58, 0.05); }")
+        # 4b. Dining Area Close-up — Starry-Eye Yum reaction!
+        page.evaluate("() => { window.__WOK_P0__.stepSim(52, 0.05); }")
         snap('04b-dining-yum-reaction.jpg')
 
-        # 5. Storefront Exterior (Day) — with Lost-in-Translation chalkboard & courier entering!
+        # 5. Storefront Exterior (Day) — NYC Fusion Specials chalkboard + Marcus backward cap courier!
         page.evaluate("() => { window.__WOK_P0__.setPreset('storefront'); window.__WOK_P0__.setFunnyMenu(true); window.__WOK_P0__.stepSim(8, 0.05); }")
         snap('05-storefront-exterior.jpg')
 
-        # 6. Dish Prototyping Showcase (Cheese Fried Dumplings & Ice-Cream Mantou)
+        # 6. Upgraded Gourmet 3D Dishes in Recipe Lab (Cheese Fried Jiaozi + Pineapple Mapo + Ice-Cream Mantou!)
         page.evaluate("() => { window.__WOK_P0__.setPreset('overview'); window.__WOK_P0__.openDrawer('dishes'); window.__WOK_P0__.selectDish('cheese_fried_dumplings'); }")
         snap('06-dishes-cheese-jiaozi.jpg')
 
-        page.evaluate("() => { window.__WOK_P0__.selectDish('icecream_mantou'); }")
+        page.evaluate("() => { window.__WOK_P0__.selectDish('pineapple_mapo_tofu'); }")
         snap('06b-dishes-pineapple-mapo.jpg')
 
-        # 7. Scene Extensibility & Upgrade Showcase (via real UI button clicks!)
+        page.evaluate("() => { window.__WOK_P0__.selectDish('custom_bao_choco_steam'); }")
+        snap('06c-dishes-icecream-mantou.jpg')
+
+        # 7. Real Upgrade Shop Showcase (enable sandbox toggle & click upgrade buttons!)
         page.evaluate("() => { window.__WOK_P0__.openDrawer('customize'); window.__WOK_P0__.setPreset('overview'); }")
-        for sel in [
-            "#opt-furniture button[data-val='bistro']",
-            "#opt-expansion button[data-val='expanded']",
-            "#opt-kitchen button[data-val='upgraded']",
-            "#opt-signboard button[data-val='modern']",
-            "#opt-floor button[data-val='terrazzo']",
-            "#opt-wall button[data-val='celadon']",
-        ]:
-            page.click(sel)
+        page.click('#chk-sandbox')
+        page.evaluate("() => { window.__WOK_P0__.applyUpgradeShowcase(); }")
         snap('07-expansion-upgraded.jpg')
 
-        # 8. Night Mock Management Sidebar (UI Cohesion Verification)
+        # 8. Active Menu & Night Shift View
         page.evaluate("() => { window.__WOK_P0__.setTimeMode('night'); window.__WOK_P0__.openDrawer('biz'); window.__WOK_P0__.setPreset('overview'); }")
         snap('08-biz-ui-night.jpg')
         metrics_upgraded = page.evaluate('() => window.__WOK_P0__.getMetrics()')

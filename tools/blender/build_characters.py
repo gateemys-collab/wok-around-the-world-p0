@@ -192,130 +192,144 @@ def add_subsurf(obj, levels=1):
     return obj
 
 
-# 7 Distinct Stop-Motion Miniature Personalities!
+# 7 Unmistakably Distinct Stop-Motion NYC Neighborhood Personalities!
 CHARACTERS = {
     'chef': dict(
+        # Short, stout, rosy-cheeked Master Chef Zhang with thick handlebar mustache
         height=1.52,
-        belly=1.30,       # plump jolly master chef!
-        shoulder=1.14,
+        belly=1.36,
+        shoulder=1.18,
         head_scale=1.10,
-        skin=0xf0c29c,
-        nose_col=0xe2a384,
-        hair=0x2d241f,
-        top=0xf6f1e6,
-        inner=0xf6f1e6,
-        pants=0x343a42,
-        shoe=0x2c2420,
-        apron=0x334b3f,
-        neckerchief=0xa63528,
+        head_aspect=(1.10, 1.04, 0.96),
+        skin=0xe8b288,
+        nose_col=0xd89370,
+        hair=0x2a2422,
+        top=0xf2eadc,
+        inner=0xf2eadc,
+        pants=0x30363e,
+        shoe=0x2a211c,
+        apron=0x2f4d3f,
+        neckerchief=0xa83428,
         chef_hat=True,
         double_breasted=True,
-        mustache=0x2d241f,
+        mustache=0x38322f,
         hairstyle='side_tufts',
         spatula=True,
     ),
     'waiter': dict(
-        height=1.58,
-        belly=0.86,       # lanky earnest waiter!
-        shoulder=0.92,
-        head_scale=1.02,
-        skin=0xf2c9a6,
-        nose_col=0xe4aa8a,
-        hair=0x463022,
-        top=0xf1e8d6,
-        inner=0xf1e8d6,
-        pants=0x383a42,
-        shoe=0x36281f,
-        apron=0x7c322b,
-        bowtie=0x9e3026,
-        hairstyle='tousled',
+        # Tall, slender, neat Waiter Ming in burgundy bistro vest & quiff hair
+        height=1.66,
+        belly=0.80,
+        shoulder=0.90,
+        head_scale=0.98,
+        head_aspect=(0.88, 0.94, 1.10),
+        skin=0xf0c5a0,
+        nose_col=0xdfa483,
+        hair=0x3b281c,
+        top=0xf2eadb,
+        inner=0xf2eadb,
+        vest=0x7c2d29,
+        pants=0x2d3138,
+        shoe=0x2c2019,
+        apron=0x2a2d33,
+        bowtie=0x242020,
+        hairstyle='quiff',
         rolled_sleeves=True,
     ),
     'courier': dict(
-        height=1.54,
-        belly=0.98,
-        shoulder=1.06,
-        head_scale=1.04,
-        skin=0xdfb08a,
-        nose_col=0xcf9572,
-        hair=0x241e1b,
-        top=0x3f5666,
+        # Athletic NYC Delivery Rider Marcus — rich brown skin, backward cap, sporty windbreaker
+        height=1.64,
+        belly=0.96,
+        shoulder=1.12,
+        head_scale=1.00,
+        head_aspect=(0.98, 1.00, 1.04),
+        skin=0x7f5239,
+        nose_col=0x6e432c,
+        hair=0x1c1715,
+        top=0x2f4b61,
         inner=0xe5ddd0,
-        pants=0x373c44,
-        shoe=0xebe5d8,
-        cap=0x2f5342,
-        delivery_bag=0xd2822f,
-        hairstyle='short',
+        pants=0x353942,
+        shoe=0xf0eae0,
+        cap=0x2b5a44,
+        cap_backwards=True,
+        windbreaker_stripe=0xe2a83c,
+        delivery_bag=0xd6842c,
+        hairstyle='fade',
     ),
     'customer_a': dict(
-        # Chic foodie blogger with tilted beret & plush camel coat
-        height=1.48,
-        belly=0.96,
-        shoulder=0.94,
-        head_scale=1.08,
-        skin=0xf4ceb0,
-        nose_col=0xe6ad93,
-        hair=0x6b3a24,
-        top=0xc2996e,
-        inner=0xf3ecde,
-        pants=0x383d4a,
-        shoe=0x633f2b,
-        coat=True,
-        scarf=0xa64234,
-        beret=0x8f332c,
-        hairstyle='bob',
+        # Petite chic foodie blogger Chloe — wavy auburn hair, tilted beret, pleated A-line midi skirt & handbag
+        height=1.46,
+        belly=0.90,
+        shoulder=0.88,
+        head_scale=1.06,
+        head_aspect=(0.94, 0.94, 0.98),
+        skin=0xf6d5bb,
+        nose_col=0xe9b59c,
+        hair=0x823e22,
+        top=0xe4cfa8,
+        inner=0xf5efe2,
+        pants=0x2f2b30,
+        skirt=0x4a2f38,
+        shoe=0x663829,
+        scarf=0xa6392c,
+        beret=0x942e28,
+        handbag=0x5e3422,
+        hairstyle='long_wavy',
     ),
     'customer_b': dict(
-        # Tired Wall Street office worker with crooked red tie & satchel
-        height=1.60,
-        belly=1.00,
-        shoulder=1.08,
-        head_scale=1.02,
-        skin=0xedc3a0,
-        nose_col=0xdda285,
-        hair=0x2f2722,
-        top=0x3d4d61,
-        inner=0xf1ebe0,
-        pants=0x4d4a46,
-        shoe=0x473022,
+        # Tall broad-shouldered Wall Street office worker David — tailored blazer lapels, crooked tie & briefcase
+        height=1.70,
+        belly=1.02,
+        shoulder=1.15,
+        head_scale=0.98,
+        head_aspect=(0.96, 0.96, 1.06),
+        skin=0xe6bc98,
+        nose_col=0xd59b7c,
+        hair=0x2a231f,
+        top=0x334459,
+        inner=0xf2ede3,
+        pants=0x3b4049,
+        shoe=0x2a201b,
         blazer=True,
         tie=0xb3382c,
-        satchel=0x7d4e2f,
+        satchel=0x734529,
         hairstyle='parted',
     ),
     'customer_c': dict(
-        # Cozy college student in oversized sage hoodie & big round glasses
-        height=1.50,
-        belly=1.08,
-        shoulder=1.00,
+        # Petite youthful student Mei — twin space-buns with red ties, mustard hoodie with pocket & round glasses
+        height=1.45,
+        belly=1.04,
+        shoulder=0.96,
         head_scale=1.10,
-        skin=0xf3cba8,
-        nose_col=0xe4a88b,
-        hair=0x2d211a,
-        top=0x647d67,
-        inner=0xeee8dc,
-        pants=0x414f61,
-        shoe=0xebe5da,
+        head_aspect=(1.04, 1.00, 0.96),
+        skin=0xf4cea9,
+        nose_col=0xe6aa8a,
+        hair=0x221b18,
+        top=0xc99238,
+        inner=0xf0eadc,
+        pants=0x3a4a5e,
+        shoe=0xf0eae0,
         hood=True,
+        kangaroo_pocket=True,
         glasses=True,
-        hairstyle='fluffy',
+        hairstyle='space_buns',
     ),
     'customer_d': dict(
-        # Jolly mustachioed neighborhood regular uncle in rust knit cardigan
-        height=1.53,
-        belly=1.24,
-        shoulder=1.10,
-        head_scale=1.08,
-        skin=0xcf9870,
-        nose_col=0xbf805a,
-        hair=0x888179,
-        top=0xb46242,
-        inner=0xf4ecd9,
-        pants=0x524c44,
-        shoe=0x423126,
-        cardigan=True,
-        mustache=0x888179,
-        hairstyle='curly',
+        # Gentle neighborhood elder Auntie Lin — silver chignon with jade hairpin & Chinese frog-button quilted vest
+        height=1.44,
+        belly=1.16,
+        shoulder=1.00,
+        head_scale=1.06,
+        head_aspect=(1.02, 1.00, 0.98),
+        skin=0xdfb088,
+        nose_col=0xcd936d,
+        hair=0xb5b0a8,
+        top=0xe8dec9,
+        inner=0xe8dec9,
+        tang_vest=0x9c3a2d,
+        pants=0x3d3a36,
+        shoe=0x3a2d26,
+        hairstyle='jade_bun',
     ),
 }
 
@@ -389,7 +403,80 @@ def build_character(name, st):
     ], seg=18)
     add_part(collar, 'body')
 
-    # Outfit details (double-breasted buttons, neckerchief, apron, tie, scarf, delivery pack)
+    # Outfit details (vest, Tang quilted vest, A-line skirt, lapels, pocket, neckerchief, apron, tie, scarf, delivery pack)
+    if st.get('vest'):
+        vest_m = make_mat('waiter_vest', st['vest'], 0.82)
+        vest = make_loft('vest', vest_m, [
+            (0.68 * k, 0.184 * k * b_mul, 0.152 * k * b_mul),
+            (0.84 * k, 0.190 * k * b_mul, 0.156 * k * b_mul),
+            (1.02 * k, 0.188 * k * s_mul, 0.138 * k * s_mul),
+            (1.09 * k, 0.156 * k * s_mul, 0.118 * k * s_mul),
+        ], seg=22)
+        add_part(vest, 'body')
+        # Crisp white shirt V-triangle on front of vest
+        add_part(make_rbox('vest_v', inner_m, (0.095 * k, 0.04 * k, 0.22 * k),
+                           loc=(0, -0.132 * k * b_mul, 1.03 * k), bevel=0.01 * k), 'body')
+        # Gold vest buttons
+        vbtn_m = make_mat('gold_btn', 0xd6a952, 0.35, 0.72)
+        for bz in (0.76, 0.84, 0.92):
+            add_part(make_sphere('vbtn', vbtn_m, 0.011 * k, (8, 6),
+                                 loc=(0, -0.156 * k * b_mul, bz * k)), 'body')
+
+    if st.get('tang_vest'):
+        # Authentic quilted Chinese Tang stand-collar vest with golden frog buttons!
+        tv_m = make_mat('tang_vest', st['tang_vest'], 0.84)
+        trim_m = make_mat('tang_gold', 0xd8a84f, 0.42, 0.55)
+        tv = make_loft('tang_vest', tv_m, [
+            (0.56 * k, 0.175 * k * b_mul, 0.145 * k * b_mul),
+            (0.76 * k, 0.194 * k * b_mul, 0.162 * k * b_mul),
+            (0.98 * k, 0.190 * k * s_mul, 0.148 * k * s_mul),
+            (1.11 * k, 0.152 * k * s_mul, 0.116 * k * s_mul),
+        ], seg=22)
+        add_part(tv, 'body')
+        # Stand Mandarin collar
+        mcol = make_loft('mandarin_col', tv_m, [
+            (1.11 * k, 0.105 * k, 0.096 * k),
+            (1.195 * k, 0.096 * k, 0.088 * k),
+        ], seg=18)
+        add_part(mcol, 'body')
+        # 4 golden traditional Chinese frog clasps down center front
+        for bz in (0.72, 0.83, 0.94, 1.05):
+            add_part(make_rbox('frog', trim_m, (0.072 * k, 0.022 * k, 0.016 * k),
+                               loc=(0, -0.158 * k * b_mul, bz * k), bevel=0.005 * k), 'body')
+
+    if st.get('skirt'):
+        # Chic flared A-line pleated midi skirt (completely distinct silhouette from trousers!)
+        sk_m = make_mat('midi_skirt', st['skirt'], 0.86)
+        sk = make_loft('skirt', sk_m, [
+            (0.28 * k, 0.245 * k, 0.215 * k),
+            (0.42 * k, 0.212 * k, 0.182 * k),
+            (0.56 * k, 0.182 * k * b_mul, 0.152 * k * b_mul),
+            (0.70 * k, 0.172 * k * b_mul, 0.142 * k * b_mul),
+        ], seg=24)
+        add_subsurf(sk, 1)
+        add_part(sk, 'body')
+
+    if st.get('windbreaker_stripe'):
+        ws_m = make_mat('wb_stripe', st['windbreaker_stripe'], 0.72)
+        ws = make_loft('wb_band', ws_m, [
+            (0.84 * k, 0.192 * k * s_mul, 0.152 * k * b_mul),
+            (0.92 * k, 0.190 * k * s_mul, 0.148 * k * b_mul),
+        ], seg=22)
+        add_part(ws, 'body')
+
+    if st.get('kangaroo_pocket'):
+        pk_m = make_mat('hoodie_pocket', st['top'], 0.92)
+        add_part(make_rbox('pocket', pk_m, (0.21 * k, 0.045 * k, 0.13 * k),
+                           loc=(0, -0.155 * k * b_mul, 0.72 * k), bevel=0.018 * k), 'body')
+
+    if st.get('handbag'):
+        hb_m = make_mat('handbag', st['handbag'], 0.56)
+        clasp_m = make_mat('hb_gold', 0xd6a646, 0.30, 0.80)
+        add_part(make_rbox('handbag', hb_m, (0.075 * k, 0.16 * k, 0.14 * k),
+                           loc=(-0.215 * k, -0.02 * k, 0.62 * k), bevel=0.018 * k), 'body')
+        add_part(make_sphere('hb_clasp', clasp_m, 0.014 * k, (8, 6),
+                             loc=(-0.255 * k, -0.02 * k, 0.64 * k)), 'body')
+
     if st.get('double_breasted'):
         btn_m = make_mat('wood_btn', 0x3a2c24, 0.65)
         for bx in (-0.052, 0.052):
@@ -435,6 +522,13 @@ def build_character(name, st):
                       loc=(0, -0.132 * k * b_mul, 0.94 * k), bevel=0.012 * k),
             'body'
         )
+        if st.get('blazer'):
+            # Tailored suit jacket notch lapels!
+            lap_m = make_mat('blazer_lapel', st['top'], 0.80)
+            for sx in (-1, 1):
+                add_part(make_rbox(f'lapel_{sx}', lap_m, (0.048 * k, 0.028 * k, 0.24 * k),
+                                   loc=(sx * 0.072 * k, -0.145 * k * b_mul, 0.98 * k),
+                                   bevel=0.008 * k, rot=(0, sx * math.radians(14), 0)), 'body')
     if st.get('tie'):
         tie_m = make_mat('tie', st['tie'], 0.78)
         t_obj = make_rbox('tie', tie_m, (0.044 * k, 0.024 * k, 0.25 * k),
@@ -604,9 +698,10 @@ def build_character(name, st):
             add_part(heel_pad, leg_tag)
 
     # 4. EXPRESSIVE HANDCRAFTED CLAY HEAD + CURVED UV FACE PATCH!
-    hrx = 0.165 * k * h_mul
-    hry = 0.160 * k * h_mul
-    hrz = 0.172 * k * h_mul
+    ha = st.get('head_aspect', (1.0, 1.0, 1.0))
+    hrx = 0.165 * k * h_mul * ha[0]
+    hry = 0.160 * k * h_mul * ha[1]
+    hrz = 0.172 * k * h_mul * ha[2]
     head_c = (0, 0, z_head)
 
     add_part(make_cyl('neck', skin_m, 0.064 * k, 0.14 * k, loc=(0, 0, z_neck + 0.04 * k), seg=14), 'head')
@@ -628,20 +723,19 @@ def build_character(name, st):
     # Curved UV-mapped FacePatch (Three.js draws live hand-painted stop-motion eyes/brows/mouth here!)
     add_part(make_face_patch('face_patch', face_m, head_c, hrx, hry, hrz), 'head')
 
-    # Expressive sculpted mustache (Chef & Regular Uncle!)
+    # Expressive sculpted handlebar mustache (Master Chef Zhang!)
     if st.get('mustache'):
         must_m = make_mat('mustache', st['mustache'], 0.86)
         for sx in (-1, 1):
             add_part(make_sphere(f'must_{sx}', must_m, 1.0, (12, 8),
-                                 loc=(0.042 * sx * k * h_mul, -hry * 1.02, z_head - 0.046 * k * h_mul),
-                                 scale=(0.052 * k * h_mul, 0.024 * k * h_mul, 0.024 * k * h_mul),
-                                 rot=(0, math.radians(14 * sx), 0)), 'head')
+                                 loc=(0.046 * sx * k * h_mul, -hry * 1.03, z_head - 0.046 * k * h_mul),
+                                 scale=(0.058 * k * h_mul, 0.026 * k * h_mul, 0.026 * k * h_mul),
+                                 rot=(0, math.radians(16 * sx), 0)), 'head')
 
     # Big round clay-frame glasses (Student!)
     if st.get('glasses'):
         gl_m = make_mat('glasses', 0x2a2420, 0.40, 0.30)
         for sx in (-1, 1):
-            # Torus-like ring built via thin bevelled cylinder outline
             bm = bmesh.new()
             segs = 18
             R = 0.042 * k * h_mul
@@ -669,25 +763,57 @@ def build_character(name, st):
         add_part(make_rbox('g_br', gl_m, (0.038 * k, 0.012 * k, 0.010 * k),
                            loc=(0, -hry * 1.06, z_head + 0.022 * k * h_mul), bevel=0.002 * k), 'head')
 
-    # Sculpted Volumetric Hair & Hats
+    # Sculpted Volumetric Hair & Distinct Silhouettes!
     hs = st.get('hairstyle', 'short')
     hair_clumps = [
-        ((0, 0.022 * k, z_head + 0.068 * k * h_mul), (hrx * 1.08, hry * 1.08, hrz * 0.72)),
-        ((0, 0.058 * k, z_head + 0.005 * k), (hrx * 1.04, hry * 0.90, hrz * 0.88)),
-        ((-hrx * 0.92, -0.01 * k, z_head + 0.03 * k), (0.048 * k * h_mul, 0.075 * k * h_mul, 0.080 * k * h_mul)),
-        ((hrx * 0.92, -0.01 * k, z_head + 0.03 * k), (0.048 * k * h_mul, 0.075 * k * h_mul, 0.080 * k * h_mul)),
+        ((0, 0.022 * k, z_head + 0.068 * k * h_mul), (hrx * 1.07, hry * 1.07, hrz * 0.70)),
+        ((0, 0.056 * k, z_head + 0.005 * k), (hrx * 1.03, hry * 0.88, hrz * 0.84)),
     ]
-    if hs == 'bob':
+    if hs != 'fade':
         hair_clumps += [
-            ((-hrx * 0.98, 0.01 * k, z_head - 0.055 * k), (0.058 * k * h_mul, 0.095 * k * h_mul, 0.115 * k * h_mul)),
-            ((hrx * 0.98, 0.01 * k, z_head - 0.055 * k), (0.058 * k * h_mul, 0.095 * k * h_mul, 0.115 * k * h_mul)),
-            ((0, 0.095 * k, z_head - 0.065 * k), (hrx * 1.02, 0.075 * k * h_mul, 0.105 * k * h_mul)),
+            ((-hrx * 0.92, -0.01 * k, z_head + 0.03 * k), (0.046 * k * h_mul, 0.072 * k * h_mul, 0.078 * k * h_mul)),
+            ((hrx * 0.92, -0.01 * k, z_head + 0.03 * k), (0.046 * k * h_mul, 0.072 * k * h_mul, 0.078 * k * h_mul)),
         ]
-    elif hs in ('fluffy', 'tousled', 'curly'):
+
+    if hs == 'long_wavy':
+        # Flowing wavy shoulder-length auburn locks (Blogger Chloe!)
         hair_clumps += [
-            ((-0.07 * k, -0.085 * k, z_head + 0.135 * k * h_mul), (0.075 * k * h_mul, 0.068 * k * h_mul, 0.058 * k * h_mul)),
-            ((0.065 * k, -0.085 * k, z_head + 0.138 * k * h_mul), (0.078 * k * h_mul, 0.068 * k * h_mul, 0.060 * k * h_mul)),
-            ((0, 0.0, z_head + 0.162 * k * h_mul), (0.105 * k * h_mul, 0.098 * k * h_mul, 0.065 * k * h_mul)),
+            ((-hrx * 1.02, 0.02 * k, z_head - 0.08 * k), (0.064 * k * h_mul, 0.095 * k * h_mul, 0.145 * k * h_mul)),
+            ((hrx * 1.02, 0.02 * k, z_head - 0.08 * k), (0.064 * k * h_mul, 0.095 * k * h_mul, 0.145 * k * h_mul)),
+            ((0, 0.105 * k, z_head - 0.095 * k), (hrx * 1.12, 0.082 * k * h_mul, 0.155 * k * h_mul)),
+            ((-hrx * 0.82, 0.095 * k, z_head - 0.175 * k), (0.062 * k * h_mul, 0.068 * k * h_mul, 0.082 * k * h_mul)),
+            ((hrx * 0.82, 0.095 * k, z_head - 0.175 * k), (0.062 * k * h_mul, 0.068 * k * h_mul, 0.082 * k * h_mul)),
+        ]
+    elif hs == 'space_buns':
+        # Playful twin Chinese space-buns + bangs + red hair ties (Student Mei!)
+        hair_clumps += [
+            ((0, -0.10 * k, z_head + 0.105 * k * h_mul), (hrx * 0.92, 0.055 * k * h_mul, 0.055 * k * h_mul)),
+            ((-0.145 * k * h_mul, 0.015 * k, z_head + 0.165 * k * h_mul), (0.078 * k * h_mul, 0.074 * k * h_mul, 0.076 * k * h_mul)),
+            ((0.145 * k * h_mul, 0.015 * k, z_head + 0.165 * k * h_mul), (0.078 * k * h_mul, 0.074 * k * h_mul, 0.076 * k * h_mul)),
+        ]
+        tie_m = make_mat('bun_tie', 0xa83226, 0.72)
+        for sx in (-1, 1):
+            add_part(make_cyl(f'buntie_{sx}', tie_m, 0.058 * k * h_mul, 0.022 * k,
+                              loc=(sx * 0.125 * k * h_mul, 0.015 * k, z_head + 0.142 * k * h_mul),
+                              rot=(0, sx * math.radians(-38), 0), seg=14), 'head')
+    elif hs == 'jade_bun':
+        # Neat high silver-grey chignon bun + emerald jade hairpin (Auntie Lin!)
+        hair_clumps += [
+            ((0, 0.125 * k * h_mul, z_head + 0.125 * k * h_mul), (0.092 * k * h_mul, 0.085 * k * h_mul, 0.088 * k * h_mul)),
+            ((-0.075 * k, -0.085 * k, z_head + 0.115 * k * h_mul), (0.082 * k * h_mul, 0.055 * k * h_mul, 0.048 * k * h_mul)),
+            ((0.075 * k, -0.085 * k, z_head + 0.115 * k * h_mul), (0.082 * k * h_mul, 0.055 * k * h_mul, 0.048 * k * h_mul)),
+        ]
+        jade_m = make_mat('jade_pin', 0x3b8c68, 0.24)
+        add_part(make_cyl('jade_stick', jade_m, 0.008 * k, 0.24 * k * h_mul,
+                          loc=(0.01 * k, 0.135 * k * h_mul, z_head + 0.135 * k * h_mul),
+                          rot=(math.radians(12), math.radians(72), 0), seg=10), 'head')
+        add_part(make_sphere('jade_bead', jade_m, 0.018 * k, (10, 8),
+                             loc=(0.125 * k * h_mul, 0.135 * k * h_mul, z_head + 0.172 * k * h_mul)), 'head')
+    elif hs == 'quiff':
+        # Sleek lifted waiter quiff wave
+        hair_clumps += [
+            ((0.015 * k, -0.085 * k, z_head + 0.145 * k * h_mul), (0.115 * k * h_mul, 0.088 * k * h_mul, 0.068 * k * h_mul)),
+            ((0.04 * k, -0.04 * k, z_head + 0.172 * k * h_mul), (0.085 * k * h_mul, 0.078 * k * h_mul, 0.052 * k * h_mul)),
         ]
     elif hs == 'parted':
         hair_clumps += [
@@ -700,7 +826,7 @@ def build_character(name, st):
 
     # Jaunty puffed Chef Toque Hat (tilted subtly via ring centers so it stays welded to the head!)
     if st.get('chef_hat'):
-        hat_m = make_mat('chef_hat', 0xf8f4ec, 0.88)
+        hat_m = make_mat('chef_hat', 0xf6f0e4, 0.88)
         band = make_loft('hat_band', hat_m, [
             (z_head + 0.09 * k * h_mul, hrx * 0.96, hry * 0.96, 0.0, 0.0),
             (z_head + 0.19 * k * h_mul, hrx * 1.03, hry * 1.03, 0.008 * k, 0.006 * k),
@@ -722,15 +848,17 @@ def build_character(name, st):
         add_part(make_cyl('beret_stem', br_m, 0.012 * k, 0.035 * k,
                           loc=(0.04 * k, 0.02 * k, z_head + 0.245 * k * h_mul), seg=8), 'head')
 
-    # Courier Baseball Cap!
+    # Courier Baseball Cap (worn backwards for unmistakable silhouette!)
     if st.get('cap'):
         cap_m = make_mat('cap', st['cap'], 0.84)
         add_part(make_sphere('cap_d', cap_m, 1.0, (16, 10),
                              loc=(0, 0.01 * k, z_head + 0.115 * k * h_mul),
                              scale=(hrx * 1.08, hry * 1.10, hrz * 0.62)), 'head')
+        brim_y = hry * 1.08 if st.get('cap_backwards') else -hry * 1.08
+        brim_rot = math.radians(-8) if st.get('cap_backwards') else math.radians(8)
         add_part(make_rbox('cap_brim', cap_m, (0.20 * k * h_mul, 0.14 * k * h_mul, 0.018 * k),
-                           loc=(0, -hry * 1.08, z_head + 0.112 * k * h_mul),
-                           bevel=0.008 * k, rot=(math.radians(8), 0, 0)), 'head')
+                           loc=(0, brim_y, z_head + 0.112 * k * h_mul),
+                           bevel=0.008 * k, rot=(brim_rot, 0, 0)), 'head')
 
     # --- Bake all modifiers & world transforms into vertices ---
     bpy.context.view_layer.update()
