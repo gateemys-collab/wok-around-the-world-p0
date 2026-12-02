@@ -2579,10 +2579,24 @@ body[data-theme='night'] .tasting-card {
   }
 }
 
-@media (min-width: 901px) and (max-width: 1460px) {
+@media (min-width: 901px) and (max-width: 1520px) {
+  .boss-bar {
+    min-width: 0;
+    max-width: min(560px, calc(100vw - 470px));
+    padding: 6px 10px;
+  }
+  .boss-act-btn,
+  .boss-launch-btn {
+    padding: 7px 7px;
+    font-size: 11px;
+  }
+  .staff-chip {
+    font-size: 10.5px;
+    padding: 2px 7px;
+  }
   body.drawer-open .boss-bar {
     bottom: 58px;
-    max-width: min(620px, calc(100vw - 410px));
+    max-width: min(560px, calc(100vw - 410px));
     min-width: 0;
   }
 }
@@ -2601,4 +2615,131 @@ body[data-theme='night'] .tasting-card {
     font-size: 11px;
   }
 }
+
+/* =========================================================
+   P5: Across-the-Street 3D Market Stalls & Progressive Unlocks
+   ========================================================= */
+.market-jump-chip {
+  border-color: rgba(184, 61, 40, 0.45);
+  background: rgba(184, 61, 40, 0.12);
+  color: var(--accent-red);
+}
+
+.market-jump-chip:hover {
+  background: rgba(184, 61, 40, 0.22);
+}
+
+.stall-jump-btn {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px dashed var(--accent-gold);
+  background: rgba(212, 137, 20, 0.11);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, transform 0.12s ease;
+}
+
+.stall-jump-btn:hover {
+  background: rgba(212, 137, 20, 0.22);
+  transform: translateY(-1px);
+}
+
+.stall-card {
+  width: min(420px, calc(100vw - 24px));
+  max-height: min(86vh, 660px);
+  overflow-y: auto;
+  gap: 10px;
+}
+
+.stall-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.stall-tab {
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  padding: 7px 8px;
+  background: var(--bg-chip);
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.stall-tab.active {
+  background: var(--accent-red);
+  color: #fcf7ee;
+  border-color: transparent;
+  box-shadow: 0 2px 8px rgba(159, 53, 40, 0.28);
+}
+
+.stall-unlock-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stall-unlock-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--bg-chip);
+  border: 1px solid var(--border-soft);
+}
+
+.stall-unlock-card.owned {
+  opacity: 0.86;
+  border-color: rgba(60, 110, 88, 0.28);
+}
+
+.stall-unlock-info strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.stall-unlock-info span {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+
+.seg-btn.locked {
+  opacity: 0.72;
+  border-style: dashed;
+  background: rgba(120, 100, 80, 0.09);
+  color: var(--ink-muted);
+}
+
+.seg-btn.locked:hover {
+  opacity: 1;
+  border-color: var(--accent-gold);
+  color: var(--ink-primary);
+}
+
+.lock-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(184, 126, 40, 0.22);
+  color: var(--accent-gold);
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
 

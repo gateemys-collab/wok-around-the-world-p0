@@ -21,7 +21,11 @@ export type StationHit =
   | { kind: 'chalkboard' }
   | { kind: 'prep_board' }
   | { kind: 'street_visitor' }
-  | { kind: 'tasting_guest' };
+  | { kind: 'tasting_guest' }
+  | { kind: 'chinatown_stall' }
+  | { kind: 'farm_stall' }
+  | { kind: 'street_cart' }
+  | { kind: 'steamer' };
 
 export interface TableSlot {
   id: number;
@@ -38,6 +42,7 @@ export interface TableSlot {
   teaPot: THREE.Group;
   decorGroup: THREE.Group;
   isExpansion?: boolean;
+  isPatio?: boolean;
 }
 
 export interface DioramaController {
@@ -48,6 +53,11 @@ export interface DioramaController {
   setDoorAngle: (rad: number) => void;
   setFurnitureStyle: (style: 'classic' | 'bistro') => void;
   setExpansion: (expanded: boolean) => void;
+  setPatioUpgrade: (owned: boolean) => void;
+  setStreetCartUpgrade: (owned: boolean) => void;
+  setSteamerUpgrade: (owned: boolean) => void;
+  setSteamerCount: (count: number) => void;
+  setTaxiZ: (zPos: number) => void;
   setKitchenTier: (tier: 'standard' | 'upgraded') => void;
   setDishwasherUpgrade: (owned: boolean) => void;
   setTeaStationUpgrade: (owned: boolean) => void;
@@ -121,32 +131,243 @@ export function buildRestaurantDiorama(
   };
 
   // =========================================================
-  // 1. ARCHITECTURAL PLINTH + NYC SIDEWALK & STREET EDGE
+  // 1. LIVING NYC STREET CORNER BLOCK (Two-Lane Road + Across-the-Street Market Plaza!)
   // =========================================================
   const baseGroup = new THREE.Group();
   root.add(baseGroup);
 
-  // Dark walnut diorama exhibition plinth
-  baseGroup.add(shadowBox(14.5, 0.44, 10.2, mats.plinthWalnut, -1.45, -0.44, -0.8));
-  // Subtle recessed brass inlay trim around plinth
-  baseGroup.add(shadowBox(14.56, 0.03, 10.26, mats.brassSatin, -1.45, -0.24, -0.8));
+  // Expanded dark walnut exhibition plinth spanning X = -15.6..+5.8, Z = -5.9..+6.3
+  baseGroup.add(shadowBox(21.4, 0.44, 12.2, mats.plinthWalnut, -4.9, -0.44, 0.2));
+  baseGroup.add(shadowBox(21.48, 0.03, 12.28, mats.brassSatin, -4.9, -0.24, 0.2));
 
-  // Asphalt street strip on far left (X = -8.6..-7.35)
-  baseGroup.add(shadowBox(1.3, 0.06, 10.0, mats.asphaltRoad, -8.0, -0.22, -0.8));
-  // Subtle faded crosswalk / curb paint line
+  // Wide Two-Lane NYC Asphalt Road (X = -11.45..-7.35, Z = -5.8..+6.2)
+  baseGroup.add(shadowBox(4.15, 0.06, 12.0, mats.asphaltRoad, -9.4, -0.22, 0.2));
   const curbLineMat = new THREE.MeshStandardMaterial({ color: 0xd9c89a, roughness: 0.88 });
-  baseGroup.add(shadowBox(0.08, 0.01, 9.4, curbLineMat, -7.42, -0.185, -0.8));
+  const yellowDashMat = new THREE.MeshStandardMaterial({ color: 0xe6b53c, roughness: 0.85 });
+  const crosswalkMat = new THREE.MeshStandardMaterial({ color: 0xebe5d8, roughness: 0.90 });
 
-  // NYC Concrete Sidewalk (X = -7.35..-5.15)
-  baseGroup.add(shadowBox(2.25, 0.18, 10.0, mats.sidewalkConcrete, -6.25, -0.13, -0.8));
-  // Stone curb lip
-  baseGroup.add(shadowBox(0.14, 0.20, 10.0, mats.limestone, -7.34, -0.12, -0.8));
+  // Double yellow center lane lines + white zebra crosswalk at Z = 2.4..3.5
+  baseGroup.add(shadowBox(0.06, 0.01, 11.4, yellowDashMat, -9.47, -0.184, 0.2));
+  baseGroup.add(shadowBox(0.06, 0.01, 11.4, yellowDashMat, -9.33, -0.184, 0.2));
+  for (let cx = -11.0; cx <= -7.8; cx += 0.56) {
+    baseGroup.add(shadowBox(0.28, 0.01, 1.05, crosswalkMat, cx, -0.183, 2.85));
+  }
+  baseGroup.add(shadowBox(0.07, 0.01, 11.4, curbLineMat, -7.42, -0.185, 0.2));
+
+  // Restaurant Sidewalk (West: X = -7.35..-5.15, Z = -5.8..+6.2) + South Corner Wrap-Around (X = -5.15..+5.3, Z = +3.55..+6.2)
+  baseGroup.add(shadowBox(2.25, 0.18, 12.0, mats.sidewalkConcrete, -6.25, -0.13, 0.2));
+  baseGroup.add(shadowBox(10.55, 0.18, 2.65, mats.sidewalkConcrete, 0.08, -0.13, 4.88));
+  // Stone curb lips along street & south edge
+  baseGroup.add(shadowBox(0.14, 0.20, 12.0, mats.limestone, -7.34, -0.12, 0.2));
+  baseGroup.add(shadowBox(12.8, 0.20, 0.14, mats.limestone, -0.95, -0.12, 6.14));
 
   // Sidewalk expansion joints
   const jointMat = new THREE.MeshStandardMaterial({ color: 0x868178, roughness: 0.95 });
-  for (let z = -4.6; z <= 3.6; z += 1.65) {
+  for (let z = -4.6; z <= 5.4; z += 1.65) {
     baseGroup.add(shadowBox(2.1, 0.006, 0.02, jointMat, -6.25, -0.038, z));
   }
+  for (let x = -4.4; x <= 4.6; x += 1.8) {
+    baseGroup.add(shadowBox(0.02, 0.006, 2.5, jointMat, x, -0.038, 4.88));
+  }
+
+  // Across-the-Street Market Plaza Sidewalk (X = -15.4..-11.45, Z = -5.8..+6.2)
+  baseGroup.add(shadowBox(3.98, 0.18, 12.0, mats.sidewalkConcrete, -13.42, -0.13, 0.2));
+  baseGroup.add(shadowBox(0.14, 0.20, 12.0, mats.limestone, -11.46, -0.12, 0.2));
+
+  // Across-the-street low NYC brick plaza knee-wall + cast-iron park fence + glowing streetlamp (never blocks foreground camera!)
+  const acrossGroup = new THREE.Group();
+  root.add(acrossGroup);
+  acrossGroup.add(shadowBox(0.32, 0.54, 11.4, mats.neighborBrick, -15.16, 0.23, 0.2));
+  acrossGroup.add(shadowBox(0.38, 0.08, 11.5, mats.limestone, -15.16, 0.53, 0.2));
+  for (let fz = -5.2; fz <= 5.6; fz += 1.35) {
+    acrossGroup.add(shadowBox(0.06, 0.44, 0.06, mats.castIron, -15.16, 0.78, fz));
+  }
+  acrossGroup.add(shadowBox(0.05, 0.04, 11.3, mats.castIron, -15.16, 0.98, 0.2));
+  // Vintage NYC warm streetlamp beside the Chinatown market stall
+  const mLampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 2.75, 10), mats.castIron);
+  mLampPole.position.set(-14.65, 1.34, 0.05);
+  mLampPole.castShadow = true;
+  acrossGroup.add(mLampPole);
+  const mLampMat = new THREE.MeshStandardMaterial({
+    color: 0xfff2cc,
+    emissive: new THREE.Color(0xffbe52),
+    emissiveIntensity: 0.45,
+    roughness: 0.2,
+  });
+  registerEmissive(mLampMat, 0.45, 3.0);
+  const mLampGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), mLampMat);
+  mLampGlobe.position.set(-14.65, 2.80, 0.05);
+  acrossGroup.add(mLampGlobe);
+
+  // Leafy NYC sidewalk tree in cast-iron tree grate at (-12.2, -0.04, -4.55)
+  const treeGrate = shadowBox(0.95, 0.02, 0.95, mats.castIron, -12.2, -0.03, -4.55);
+  acrossGroup.add(treeGrate);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3e2a, roughness: 0.92 });
+  const leafMatA = new THREE.MeshStandardMaterial({ color: 0x4c7c48, roughness: 0.85 });
+  const leafMatB = new THREE.MeshStandardMaterial({ color: 0x619652, roughness: 0.82 });
+  const streetTreeTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.15, 1.65, 10), trunkMat);
+  streetTreeTrunk.position.set(-12.2, 0.78, -4.55);
+  streetTreeTrunk.castShadow = true;
+  acrossGroup.add(streetTreeTrunk);
+  for (const [ox, oy, oz, rad, mat] of [
+    [0, 1.95, 0, 0.72, leafMatA],
+    [-0.36, 1.72, 0.28, 0.52, leafMatB],
+    [0.34, 1.76, -0.22, 0.54, leafMatB],
+    [0.12, 2.38, 0.14, 0.48, leafMatA],
+  ] as const) {
+    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 1), mat);
+    crown.position.set(-12.2 + ox, oy, -4.55 + oz);
+    crown.castShadow = true;
+    acrossGroup.add(crown);
+  }
+
+  // ---------------------------------------------------------
+  // 3D INTERACTIVE MARKET STALL #1: 「唐人街早市鲜货摊」 (-13.25, -0.04, -1.95)
+  // ---------------------------------------------------------
+  const chinatownStallGroup = new THREE.Group();
+  chinatownStallGroup.position.set(-13.25, -0.04, -1.95);
+  const stallWoodMat = new THREE.MeshStandardMaterial({ color: 0x8a5b38, roughness: 0.78 });
+  const stallRedMat = new THREE.MeshStandardMaterial({ color: 0xb63628, roughness: 0.72 });
+  const stallCreamMat = new THREE.MeshStandardMaterial({ color: 0xf6ebd8, roughness: 0.76 });
+  const bambooCrateMat = new THREE.MeshStandardMaterial({ color: 0xc99c5e, roughness: 0.84 });
+  const marketLanternMat = new THREE.MeshStandardMaterial({
+    color: 0xd43b28,
+    roughness: 0.42,
+    emissive: new THREE.Color(0xff7236),
+    emissiveIntensity: 0.32,
+  });
+  registerEmissive(marketLanternMat, 0.32, 2.2);
+
+  // Wooden counter + back shelves + 4 corner canopy posts
+  chinatownStallGroup.add(shadowBox(1.15, 0.88, 2.55, stallWoodMat, 0, 0.44, 0));
+  chinatownStallGroup.add(shadowBox(1.26, 0.08, 2.66, mats.woodTableOak, 0.04, 0.90, 0));
+  for (const [px, pz] of [[-0.50, -1.18], [0.50, -1.18], [-0.50, 1.18], [0.50, 1.18]]) {
+    chinatownStallGroup.add(shadowBox(0.08, 2.28, 0.08, stallWoodMat, px, 1.14, pz));
+  }
+  // Striped red & cream pitched awning
+  for (let s = 0; s < 6; s++) {
+    const strip = shadowBox(1.62, 0.07, 0.44, s % 2 === 0 ? stallRedMat : stallCreamMat, 0.08, 2.34, -1.10 + s * 0.44);
+    strip.rotation.z = -0.18;
+    chinatownStallGroup.add(strip);
+  }
+  // Bamboo produce baskets (scallions, ginger, rice sacks, tofu crates)
+  const produceColors = [0x4c9442, 0xdfb158, 0xf2ece0, 0xc7402c];
+  for (let b = 0; b < 4; b++) {
+    const bz = -0.92 + b * 0.62;
+    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.20, 0.22, 12), bambooCrateMat);
+    basket.position.set(0.18, 1.03, bz);
+    basket.castShadow = true;
+    chinatownStallGroup.add(basket);
+    const mound = new THREE.Mesh(
+      new THREE.SphereGeometry(0.20, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      new THREE.MeshStandardMaterial({ color: produceColors[b], roughness: 0.78 })
+    );
+    mound.position.set(0.18, 1.08, bz);
+    chinatownStallGroup.add(mound);
+  }
+  // Hanging glowing red Chinatown lanterns
+  for (const lz of [-0.72, 0.72]) {
+    const lMesh = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), marketLanternMat);
+    lMesh.scale.set(1, 1.15, 1);
+    lMesh.position.set(0.68, 2.02, lz);
+    chinatownStallGroup.add(lMesh);
+  }
+  tagStation(chinatownStallGroup, { kind: 'chinatown_stall' });
+  acrossGroup.add(chinatownStallGroup);
+
+  // ---------------------------------------------------------
+  // 3D INTERACTIVE MARKET STALL #2: 「本地农夫市集木棚」 (-13.25, -0.04, +2.05)
+  // ---------------------------------------------------------
+  const farmStallGroup = new THREE.Group();
+  farmStallGroup.position.set(-13.25, -0.04, 2.05);
+  const farmGreenMat = new THREE.MeshStandardMaterial({ color: 0x3b7654, roughness: 0.74 });
+  const cheeseWheelMat = new THREE.MeshStandardMaterial({ color: 0xf0b83a, roughness: 0.55 });
+  const pineFruitMat = new THREE.MeshStandardMaterial({ color: 0xe6a128, roughness: 0.68 });
+  const bulbGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3d0,
+    roughness: 0.25,
+    emissive: new THREE.Color(0xffd078),
+    emissiveIntensity: 0.38,
+  });
+  registerEmissive(bulbGlowMat, 0.38, 2.5);
+
+  farmStallGroup.add(shadowBox(1.15, 0.88, 2.55, mats.woodTableOak, 0, 0.44, 0));
+  farmStallGroup.add(shadowBox(1.26, 0.08, 2.66, stallCreamMat, 0.04, 0.90, 0));
+  for (const [px, pz] of [[-0.50, -1.18], [0.50, -1.18], [-0.50, 1.18], [0.50, 1.18]]) {
+    farmStallGroup.add(shadowBox(0.08, 2.28, 0.08, stallWoodMat, px, 1.14, pz));
+  }
+  for (let s = 0; s < 6; s++) {
+    const strip = shadowBox(1.62, 0.07, 0.44, s % 2 === 0 ? farmGreenMat : stallCreamMat, 0.08, 2.34, -1.10 + s * 0.44);
+    strip.rotation.z = -0.18;
+    farmStallGroup.add(strip);
+  }
+  // Stacked Golden Cheddar Cheese Wheels + Golden Pineapples + Wooden Berry Crate!
+  for (let cw = 0; cw < 2; cw++) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.14, 16), cheeseWheelMat);
+    wheel.position.set(0.18, 1.01 + cw * 0.14, -0.78);
+    wheel.castShadow = true;
+    farmStallGroup.add(wheel);
+  }
+  for (const [px, pz] of [[0.14, -0.12], [0.34, 0.08], [0.16, 0.28]]) {
+    const pine = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), pineFruitMat);
+    pine.scale.set(0.85, 1.25, 0.85);
+    pine.position.set(px, 1.06, pz);
+    farmStallGroup.add(pine);
+    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.14, 6), leafMatB);
+    tuft.position.set(px, 1.24, pz);
+    farmStallGroup.add(tuft);
+  }
+  farmStallGroup.add(shadowBox(0.48, 0.24, 0.62, bambooCrateMat, 0.18, 1.06, 0.82));
+  farmStallGroup.add(shadowBox(0.38, 0.14, 0.48, new THREE.MeshStandardMaterial({ color: 0xb84838, roughness: 0.72 }), 0.18, 1.20, 0.82));
+  // Overhead market string bulbs
+  for (let bz = -0.95; bz <= 0.96; bz += 0.48) {
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), bulbGlowMat);
+    bulb.position.set(0.72, 2.12, bz);
+    farmStallGroup.add(bulb);
+  }
+  tagStation(farmStallGroup, { kind: 'farm_stall' });
+  acrossGroup.add(farmStallGroup);
+
+  // ---------------------------------------------------------
+  // ANIMATED 3D NYC YELLOW TAXI (cruising the far lane X = -10.35!)
+  // ---------------------------------------------------------
+  const taxiGroup = new THREE.Group();
+  taxiGroup.position.set(-10.35, -0.19, -5.2);
+  const taxiYellowMat = new THREE.MeshStandardMaterial({ color: 0xf2be28, roughness: 0.32, metalness: 0.18 });
+  const taxiGlassMat = new THREE.MeshStandardMaterial({ color: 0x3b4d5e, roughness: 0.18, metalness: 0.25 });
+  const taxiHeadMat = new THREE.MeshStandardMaterial({
+    color: 0xfff4c8,
+    emissive: new THREE.Color(0xffe194),
+    emissiveIntensity: 0.35,
+  });
+  registerEmissive(taxiHeadMat, 0.35, 2.8);
+  const taxiSignMat = new THREE.MeshStandardMaterial({
+    color: 0xfff0b2,
+    emissive: new THREE.Color(0xffc940),
+    emissiveIntensity: 0.45,
+  });
+  registerEmissive(taxiSignMat, 0.45, 2.4);
+  const taxiTireMat = new THREE.MeshStandardMaterial({ color: 0x222224, roughness: 0.92 });
+
+  taxiGroup.add(shadowBox(1.36, 0.56, 2.88, taxiYellowMat, 0, 0.48, 0));
+  taxiGroup.add(shadowBox(1.24, 0.48, 1.48, taxiYellowMat, 0, 0.96, -0.10));
+  taxiGroup.add(shadowBox(1.26, 0.34, 1.32, taxiGlassMat, 0, 0.96, -0.10));
+  // Classic black-and-white checker stripe accent
+  taxiGroup.add(shadowBox(1.38, 0.08, 2.2, mats.castIron, 0, 0.50, 0));
+  // Glowing roof TAXI light
+  taxiGroup.add(shadowBox(0.44, 0.16, 0.20, taxiSignMat, 0, 1.28, -0.05));
+  // Headlights (+Z front) & Taillights (-Z rear)
+  taxiGroup.add(shadowBox(0.24, 0.14, 0.06, taxiHeadMat, -0.44, 0.52, 1.44));
+  taxiGroup.add(shadowBox(0.24, 0.14, 0.06, taxiHeadMat, 0.44, 0.52, 1.44));
+  taxiGroup.add(shadowBox(0.24, 0.14, 0.06, stallRedMat, -0.44, 0.52, -1.44));
+  taxiGroup.add(shadowBox(0.24, 0.14, 0.06, stallRedMat, 0.44, 0.52, -1.44));
+  for (const [wx, wz] of [[-0.68, -0.92], [0.68, -0.92], [-0.68, 0.92], [0.68, 0.92]]) {
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.16, 12), taxiTireMat);
+    tire.rotation.z = Math.PI / 2;
+    tire.position.set(wx, 0.24, wz);
+    taxiGroup.add(tire);
+  }
+  root.add(taxiGroup);
 
   // Interior Sub-Floor Base
   const diningFloor = shadowBox(10.2, 0.16, 4.85, mats.woodFloorOak, 0.0, -0.08, 1.12);
@@ -1303,7 +1524,8 @@ export function buildRestaurantDiorama(
     cx: number,
     cz: number,
     isFourTop: boolean,
-    isExpansion = false
+    isExpansion = false,
+    isPatio = false
   ): TableSlot => {
     const g = new THREE.Group();
     g.position.set(cx, 0, cz);
@@ -1451,11 +1673,13 @@ export function buildRestaurantDiorama(
     decorGroup.visible = false;
     g.add(decorGroup);
 
-    // Sculpted Blender Pendant Lamp centered above the table
-    const pendant = assets.props.pendantLamp.clone(true);
-    pendant.position.set(0, 2.52, 0);
-    pendant.scale.setScalar(1.05);
-    g.add(pendant);
+    // Sculpted Blender Pendant Lamp centered above indoor tables only (patio uses umbrellas)
+    if (!isPatio) {
+      const pendant = assets.props.pendantLamp.clone(true);
+      pendant.position.set(0, 2.52, 0);
+      pendant.scale.setScalar(1.05);
+      g.add(pendant);
+    }
 
     diningGroup.add(g);
     tagStation(g, { kind: 'table', index: id });
@@ -1471,6 +1695,7 @@ export function buildRestaurantDiorama(
       teaPot,
       decorGroup,
       isExpansion,
+      isPatio,
     };
   };
 
@@ -1514,6 +1739,122 @@ export function buildRestaurantDiorama(
   }
   teaStationUpgradeGroup.visible = false;
   diningGroup.add(teaStationUpgradeGroup);
+
+  // Real 3D Upgrade #3: Outdoor Wooden Patio Seating (Streetery Deck + 2 Outdoor Café Tables + Umbrellas + String Lights!)
+  const patioGroup = new THREE.Group();
+  patioGroup.visible = false;
+  // Cedar slatted wooden streetery deck on the South corner sidewalk (X = -3.85..-0.15, Z = +3.95..+5.85)
+  patioGroup.add(shadowBox(3.75, 0.10, 1.92, mats.woodTableWalnut, -2.0, -0.01, 4.90));
+  patioGroup.add(shadowBox(3.68, 0.04, 1.84, mats.woodTableOak, -2.0, 0.05, 4.90));
+  // Perimeter wooden planter boxes & lush greenery framing the outdoor patio!
+  for (const px of [-3.76, -0.24]) {
+    patioGroup.add(shadowBox(0.24, 0.56, 1.80, mats.woodTableWalnut, px, 0.30, 4.90));
+    for (let bz = 4.22; bz <= 5.58; bz += 0.44) {
+      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.20, 1), leafMatB);
+      bush.position.set(px, 0.66, bz);
+      bush.castShadow = true;
+      patioGroup.add(bush);
+    }
+  }
+  // Overhead cedar string-light posts + warm glowing café string bulbs!
+  for (const [lx, lz] of [[-3.72, 4.08], [-3.72, 5.72], [-0.28, 4.08], [-0.28, 5.72]]) {
+    patioGroup.add(shadowBox(0.08, 2.35, 0.08, mats.woodTableWalnut, lx, 1.22, lz));
+  }
+  const patioBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3d0,
+    roughness: 0.2,
+    emissive: new THREE.Color(0xffca68),
+    emissiveIntensity: 0.45,
+  });
+  registerEmissive(patioBulbMat, 0.45, 2.8);
+  for (let bx = -3.4; bx <= -0.6; bx += 0.56) {
+    for (const bz of [4.08, 5.72]) {
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), patioBulbMat);
+      bulb.position.set(bx, 2.30, bz);
+      patioGroup.add(bulb);
+    }
+  }
+  // 2 Real Interactive Outdoor Patio Tables (Indices 6 & 7!) + Cream-and-Jade Market Umbrellas!
+  const patioSlotA = makeTableSet(6, -2.85, 4.90, false, true, true);
+  patioSlotA.group.position.y = 0.07;
+  const patioSlotB = makeTableSet(7, -1.15, 4.90, false, true, true);
+  patioSlotB.group.position.y = 0.07;
+  tableSlots.push(patioSlotA, patioSlotB);
+  for (const ux of [-2.85, -1.15]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.028, 2.15, 8), mats.woodTableWalnut);
+    pole.position.set(ux, 1.15, 4.90);
+    patioGroup.add(pole);
+    const canopy = new THREE.Mesh(new THREE.ConeGeometry(0.92, 0.34, 8), farmGreenMat);
+    canopy.position.set(ux, 2.26, 4.90);
+    canopy.castShadow = true;
+    patioGroup.add(canopy);
+  }
+  root.add(patioGroup);
+
+  // Real 3D Upgrade #4: Street-Corner Dumpling & Tea Cart (-6.15, -0.04, +4.72)
+  const streetCartGroup = new THREE.Group();
+  streetCartGroup.position.set(-6.15, -0.04, 4.72);
+  streetCartGroup.visible = false;
+  streetCartGroup.add(shadowBox(1.36, 0.84, 0.86, stallRedMat, 0, 0.56, 0));
+  streetCartGroup.add(shadowBox(1.44, 0.07, 0.94, mats.stainlessSteel, 0, 1.00, 0));
+  // Griddle + sizzling dumplings + bamboo steamer basket on top
+  streetCartGroup.add(shadowBox(0.56, 0.05, 0.48, mats.darkSteel, -0.26, 1.05, 0));
+  for (let d = 0; d < 4; d++) {
+    const dump = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), cheeseWheelMat);
+    dump.scale.set(1.25, 0.55, 0.85);
+    dump.position.set(-0.42 + (d % 2) * 0.24, 1.09, -0.10 + Math.floor(d / 2) * 0.20);
+    streetCartGroup.add(dump);
+  }
+  const cartSteamer = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.24, 14), bambooCrateMat);
+  cartSteamer.position.set(0.36, 1.16, 0.02);
+  cartSteamer.castShadow = true;
+  streetCartGroup.add(cartSteamer);
+  // 4 corner brass posts + striped mini awning + hanging lantern + spoked wheels!
+  for (const [cx, cz] of [[-0.64, -0.38], [0.64, -0.38], [-0.64, 0.38], [0.64, 0.38]]) {
+    streetCartGroup.add(shadowBox(0.045, 1.12, 0.045, mats.brassSatin, cx, 1.56, cz));
+  }
+  for (let s = 0; s < 5; s++) {
+    streetCartGroup.add(shadowBox(0.32, 0.07, 1.08, s % 2 === 0 ? stallRedMat : stallCreamMat, -0.64 + s * 0.32, 2.15, 0));
+  }
+  const cartLantern = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), marketLanternMat);
+  cartLantern.position.set(0.68, 1.88, 0.44);
+  streetCartGroup.add(cartLantern);
+  for (const wx of [-0.48, 0.48]) {
+    const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.08, 14), mats.woodTableWalnut);
+    wh.rotation.x = Math.PI / 2;
+    wh.position.set(wx, 0.24, 0.45);
+    streetCartGroup.add(wh);
+  }
+  tagStation(streetCartGroup, { kind: 'street_cart' });
+  root.add(streetCartGroup);
+
+  // Real 3D Upgrade #5: Multi-Tier Kitchen Bamboo Pre-Steamer Bay (+0.86, 0, -3.65, flush on prep counter!)
+  const steamerUpgradeGroup = new THREE.Group();
+  steamerUpgradeGroup.position.set(0.86, 0, -3.65);
+  steamerUpgradeGroup.visible = false;
+  steamerUpgradeGroup.add(shadowBox(0.56, 0.08, 0.56, mats.stainlessSteel, 0, 0.94, 0));
+  const steamerTiers: THREE.Group[] = [];
+  for (let t = 0; t < 3; t++) {
+    const tier = new THREE.Group();
+    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.14, 16), bambooCrateMat);
+    basket.position.y = 1.05 + t * 0.145;
+    basket.castShadow = true;
+    tier.add(basket);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.015, 8, 18), mats.woodTableWalnut);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 1.11 + t * 0.145;
+    tier.add(rim);
+    steamerTiers.push(tier);
+    steamerUpgradeGroup.add(tier);
+  }
+  const steamerLid = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.23, 0.05, 16), bambooCrateMat);
+  steamerLid.position.y = 1.12;
+  steamerUpgradeGroup.add(steamerLid);
+  const steamerReadyLed = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.04, 0.04), ledGreenMat);
+  steamerReadyLed.position.set(0.20, 0.95, 0.285);
+  steamerUpgradeGroup.add(steamerReadyLed);
+  tagStation(steamerUpgradeGroup, { kind: 'steamer' });
+  kitchenGroup.add(steamerUpgradeGroup);
 
   // Soft Glowing Floor Hover Highlight Ring (visual affordance when hovering clickable 3D customers/stations!)
   const hoverRingMat = new THREE.MeshBasicMaterial({
@@ -1698,6 +2039,29 @@ export function buildRestaurantDiorama(
       if (expSlot) {
         expSlot.group.visible = expanded;
       }
+    },
+    setPatioUpgrade(owned: boolean) {
+      patioGroup.visible = owned;
+      if (tableSlots[6]) tableSlots[6].group.visible = owned;
+      if (tableSlots[7]) tableSlots[7].group.visible = owned;
+    },
+    setStreetCartUpgrade(owned: boolean) {
+      streetCartGroup.visible = owned;
+    },
+    setSteamerUpgrade(owned: boolean) {
+      steamerUpgradeGroup.visible = owned;
+      steamer.visible = !owned;
+    },
+    setSteamerCount(count: number) {
+      const n = Math.max(0, Math.min(3, count));
+      steamerTiers.forEach((tier, idx) => {
+        tier.visible = idx < Math.max(1, n);
+      });
+      steamerLid.position.y = 1.12 + Math.max(1, n) * 0.145;
+      steamerReadyLed.visible = n > 0;
+    },
+    setTaxiZ(zPos: number) {
+      taxiGroup.position.z = zPos;
     },
     setKitchenTier(tier) {
       kitchenUpgradeGroup.visible = tier === 'upgraded';

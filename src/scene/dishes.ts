@@ -138,22 +138,36 @@ export interface RecipeDef {
   shortYum: string;   // 2-5字吃完反应
 }
 
-export const FUSION_BASES: Array<{ id: BaseKind; label: string; icon: IconKey }> = [
-  { id: 'dumpling', label: '饺子', icon: 'dumpling' },
-  { id: 'mapo', label: '麻婆豆腐', icon: 'mapo' },
-  { id: 'kung_pao', label: '宫保鸡丁', icon: 'kung_pao' },
-  { id: 'rice', label: '蛋炒饭', icon: 'rice' },
-  { id: 'bao', label: '小笼包', icon: 'bao' },
-  { id: 'mantou', label: '馒头', icon: 'mantou' },
+export const FUSION_BASES: Array<{
+  id: BaseKind;
+  label: string;
+  icon: IconKey;
+  starterUnlocked: boolean;
+  unlockCost: number;
+  unlockNote: string;
+}> = [
+  { id: 'kung_pao', label: '宫保鸡丁', icon: 'kung_pao', starterUnlocked: true, unlockCost: 0, unlockNote: '初始镇店招牌' },
+  { id: 'mapo', label: '麻婆豆腐', icon: 'mapo', starterUnlocked: true, unlockCost: 0, unlockNote: '初始川味底料' },
+  { id: 'dumpling', label: '饺子', icon: 'dumpling', starterUnlocked: true, unlockCost: 0, unlockNote: '初始手工面点' },
+  { id: 'rice', label: '蛋炒饭', icon: 'rice', starterUnlocked: false, unlockCost: 26, unlockNote: '金黄粒粒香 · 走量稳胆' },
+  { id: 'bao', label: '小笼包', icon: 'bao', starterUnlocked: false, unlockCost: 45, unlockNote: '鲜汁薄皮 · 绝配竹笼预蒸' },
+  { id: 'mantou', label: '馒头', icon: 'mantou', starterUnlocked: false, unlockCost: 65, unlockNote: '外酥里软 · 可做中式汉堡与甜品' },
 ];
 
-export const FUSION_TWISTS: Array<{ id: TwistKind; label: string; icon: IconKey }> = [
-  { id: 'classic', label: '本味', icon: 'plate' },
-  { id: 'cheese', label: '车打芝士', icon: 'cheese' },
-  { id: 'pineapple', label: '煎菠萝', icon: 'pineapple' },
-  { id: 'choco', label: '黑巧流心', icon: 'choco' },
-  { id: 'icecream', label: '香草冰球', icon: 'icecream' },
-  { id: 'bacon', label: '枫糖培根', icon: 'bacon' },
+export const FUSION_TWISTS: Array<{
+  id: TwistKind;
+  label: string;
+  icon: IconKey;
+  starterUnlocked: boolean;
+  unlockCost: number;
+  unlockNote: string;
+}> = [
+  { id: 'classic', label: '本味', icon: 'plate', starterUnlocked: true, unlockCost: 0, unlockNote: '地道中式本味' },
+  { id: 'cheese', label: '车打芝士', icon: 'cheese', starterUnlocked: true, unlockCost: 0, unlockNote: '初始本地融合料' },
+  { id: 'pineapple', label: '煎菠萝', icon: 'pineapple', starterUnlocked: false, unlockCost: 30, unlockNote: '酸甜解辣 · 解锁菠萝麻婆/宫保' },
+  { id: 'bacon', label: '枫糖培根', icon: 'bacon', starterUnlocked: false, unlockCost: 48, unlockNote: '焦香咸甜 · 解锁培根炒饭/炸馒头' },
+  { id: 'choco', label: '黑巧流心', icon: 'choco', starterUnlocked: false, unlockCost: 68, unlockNote: '热乎流心 · 解锁黑巧小笼包' },
+  { id: 'icecream', label: '香草冰球', icon: 'icecream', starterUnlocked: false, unlockCost: 88, unlockNote: '冷热交织 · 解锁冰火炸馒头' },
 ];
 
 export const FUSION_METHODS: Array<{ id: MethodKind; label: string; icon: IconKey }> = [

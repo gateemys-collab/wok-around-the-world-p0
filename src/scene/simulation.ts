@@ -7,6 +7,8 @@ import type { IconKey } from '../ui/icons';
 import {
   DISH_CATALOG,
   DishComposer,
+  FUSION_BASES,
+  FUSION_TWISTS,
   MARKET_EVENTS,
   STARTER_RECIPES,
   STOCK_CATALOG,
@@ -52,7 +54,11 @@ export type StationAction =
   | { kind: 'toggle_chalkboard' }
   | { kind: 'morning_prep' }
   | { kind: 'open_street_event' }
-  | { kind: 'open_tasting_lab' };
+  | { kind: 'open_tasting_lab' }
+  | { kind: 'open_chinatown_stall' }
+  | { kind: 'open_farm_stall' }
+  | { kind: 'pre_steam_batch' }
+  | { kind: 'collect_street_cart' };
 
 export interface SpatialBubbleData {
   id: string;
@@ -133,6 +139,9 @@ export interface UpgradeFlags {
   dishwasher: boolean;
   teaDispenser: boolean;
   autoRestock: boolean;
+  bambooSteamer: boolean;
+  patioSeating: boolean;
+  streetCart: boolean;
 }
 
 export interface GameHudState {
@@ -154,6 +163,10 @@ export interface GameHudState {
   inspectionActive: boolean;
   inspectionSec: number;
   preppedDishesLeft: number;
+  steamerStock: number;
+  streetCartCash: number;
+  unlockedBases: BaseKind[];
+  unlockedTwists: TwistKind[];
   sousRole: SousRole;
   waiterRole: WaiterRole;
   streetEvent: StreetEventDef | null;
@@ -603,7 +616,15 @@ export class RestaurantSimulation {
   public mode: 'service' | 'showcase' = 'service';
   public dayPhase: DayPhase = 'day_prep';
   public readonly maxActiveMenu = 4;
-  public recipeBook: RecipeDef[] = [...STARTER_RECIPES];
+  // Progressive Pantry Unlocks: start with 3 core Chinese bases + 1 Western twist (cheese) & unlock more at the 3D Market Stalls!
+  public unlockedBases = new Set<BaseKind>(['kung_pao', 'mapo', 'dumpling']);
+  public unlockedTwists = new Set<TwistKind>(['classic', 'cheese']);
+  public recipeBook: RecipeDef[] = [
+    STARTER_RECIPES[0], // 宫保鸡丁
+    STARTER_RECIPES[1], // 麻婆豆腐
+    STARTER_RECIPES[3], // 鲜肉水饺
+    STARTER_RECIPES[4], // 芝士脆饺
+  ];
   public activeMenu: RecipeDef[] = [
     STARTER_RECIPES[0], // 宫保鸡丁
     STARTER_RECIPES[1], // 麻婆豆腐
@@ -618,6 +639,9 @@ export class RestaurantSimulation {
     dishwasher: false,
     teaDispenser: false,
     autoRestock: false,
+    bambooSteamer: false,
+    patioSeating: false,
+    streetCart: false,
   };
 
   // Economy, Inventory, Daily Market, Custom Pricing, Hygiene Inspection & Regulars
@@ -632,7 +656,7 @@ export class RestaurantSimulation {
   public lastSummary: DaySummary | null = null;
   public market: MarketEvent = MARKET_EVENTS[0];
 
-  // A+B Boss Management: Staff Roles, Daily Street Events & Evening Buffs
+  // A+B Boss Management + P5 Living Street Block & Physical Expansions
   public sousRole: SousRole = 'cook';
   public waiterRole: WaiterRole = 'serve';
   public streetEvent: StreetEventDef = STREET_EVENTS[0];
@@ -646,7 +670,21 @@ export class RestaurantSimulation {
   private dishSales = new Map<string, number>();
   private autoServeTimer = 0;
   private autoHospitalityTimer = 0;
-  public onUiTrigger?: (trigger: 'open_event' | 'open_lab') => void;
+  public steamerStock = 0; // 0..3 pre-steamed dim sum/dumpling/bao/mantou ready for instant serve!
+  public streetCartCash = 0;
+  private streetCartTimer = 4.5;
+  private taxiZ = -6.5;
+  private strollers: Array<{
+    rig: SkinnedRig;
+    x: number;
+    zMin: number;
+    zMax: number;
+    dir: number;
+    speed: number;
+    phase: number;
+    pauseTimer: number;
+  }> = [];
+  public onUiTrigger?: (trigger: 'open_event' | 'open_lab' | 'open_chinatown' | 'open_farm') => void;
 
   private priceOverrides = new Map<string, number>();
   public hygieneScore = 92;
@@ -907,7 +945,80 @@ export class RestaurantSimulation {
       });
     });
 
+    // 5. Two Strolling 3D Neighborhood Pedestrians (bringing the across-the-street Market Plaza & Corner Cart alive!)
+    const strollSpecs: Array<{ charId: CharacterId; x: number; z: number; zMin: number; zMax: number; dir: number; speed: number }> = [
+      { charId: 'customer_b', x: -12.15, z: -2.6, zMin: -4.4, zMax: 4.4, dir: 1, speed: 0.92 },
+      { charId: 'customer_c', x: -6.58, z: 4.2, zMin: -3.2, zMax: 5.2, dir: -1, speed: 0.85 },
+    ];
+    strollSpecs.forEach((st, idx) => {
+      const m = SkeletonUtils.clone(assets.chars[st.charId]);
+      m.position.set(st.x, -0.04, st.z);
+      m.rotation.y = st.dir > 0 ? 0 : Math.PI;
+      this.group.add(m);
+      const rig = extractSkinnedRig(m);
+      this.exprBank.applyToCharacter(m, 'happy');
+      this.strollers.push({
+        rig,
+        x: st.x,
+        zMin: st.zMin,
+        zMax: st.zMax,
+        dir: st.dir,
+        speed: st.speed,
+        phase: idx * 2.1,
+        pauseTimer: 0,
+      });
+    });
+
     this.setupDayPrep(true);
+  }
+
+  public unlockBase(base: BaseKind, free = false): boolean {
+    if (this.unlockedBases.has(base)) return false;
+    const def = FUSION_BASES.find((b) => b.id === base);
+    if (!def) return false;
+    if (!free) {
+      if (this.cash < def.unlockCost) {
+        sfx.warnBuzz();
+        return false;
+      }
+      this.cash -= def.unlockCost;
+      this.dayStockSpent += def.unlockCost;
+    }
+    this.unlockedBases.add(base);
+    const classicMethod: MethodKind = base === 'bao' || base === 'dumpling' ? 'steam' : base === 'mantou' ? 'fry' : 'wok';
+    const rec = evaluateFusionRecipe(base, 'classic', classicMethod);
+    this.ensureInRecipeBook(rec);
+    sfx.unlockPop();
+    this.addPopup(new THREE.Vector3(-13.25, 2.35, -1.95), `早市解锁：${def.label}!`, 'green', def.icon);
+    return true;
+  }
+
+  public unlockTwist(twist: TwistKind, free = false): boolean {
+    if (this.unlockedTwists.has(twist)) return false;
+    const def = FUSION_TWISTS.find((t) => t.id === twist);
+    if (!def) return false;
+    if (!free) {
+      if (this.cash < def.unlockCost) {
+        sfx.warnBuzz();
+        return false;
+      }
+      this.cash -= def.unlockCost;
+      this.dayStockSpent += def.unlockCost;
+    }
+    this.unlockedTwists.add(twist);
+    // Automatically add a classic showcase fusion recipe for this unlocked Western ingredient!
+    const sample: RecipeDef =
+      twist === 'pineapple'
+        ? evaluateFusionRecipe('mapo', 'pineapple', 'wok')
+        : twist === 'bacon'
+        ? evaluateFusionRecipe('dumpling', 'bacon', 'fry')
+        : twist === 'choco'
+        ? evaluateFusionRecipe(this.unlockedBases.has('bao') ? 'bao' : 'dumpling', 'choco', 'steam')
+        : evaluateFusionRecipe(this.unlockedBases.has('mantou') ? 'mantou' : 'dumpling', 'icecream', 'fry');
+    this.ensureInRecipeBook(sample);
+    sfx.unlockPop();
+    this.addPopup(new THREE.Vector3(-13.25, 2.35, 2.05), `农夫市集解锁：${def.label}!`, 'gold', def.icon);
+    return true;
   }
 
   public getUnitStockCost(key: StockKey): number {
@@ -1497,15 +1608,14 @@ export class RestaurantSimulation {
     const customOrFusion = this.activeMenu.filter((r) => r.isFusion);
     const trads = this.activeMenu.filter((r) => !r.isFusion);
 
-    // Cross-Cultural Custom Palate Request (~34% for non-traditional locals!):
-    // Guest picks a traditional Chinese dish & asks for a tailored Western twist (e.g. cheese/pineapple/bacon) for +$4!
+    // Cross-Cultural Custom Palate Request (~34% for non-traditional locals, using ONLY unlocked twists!):
     if (
       (c.charId === 'customer_a' || c.charId === 'customer_b' || c.charId === 'customer_c') &&
       trads.length > 0 &&
       Math.random() < 0.34
     ) {
       const baseTrad = trads[Math.floor(Math.random() * trads.length)];
-      const twistPool: Array<{ twist: TwistKind; method: MethodKind; note: string }> =
+      const rawPool: Array<{ twist: TwistKind; method: MethodKind; note: string }> =
         baseTrad.base === 'mapo'
           ? [
               { twist: 'pineapple', method: 'wok', note: '减辣·配菠萝' },
@@ -1517,14 +1627,18 @@ export class RestaurantSimulation {
               { twist: 'bacon', method: 'fry', note: '香煎·配培根' },
             ]
           : [
+              { twist: 'cheese', method: 'wok', note: '客制·加芝士' },
               { twist: 'bacon', method: 'wok', note: '客制·配培根' },
               { twist: 'pineapple', method: 'wok', note: '客制·配菠萝' },
             ];
-      const pick = twistPool[Math.floor(Math.random() * twistPool.length)];
-      const customRec = evaluateFusionRecipe(baseTrad.base, pick.twist, pick.method);
-      c.isCustomRequest = true;
-      c.customRequestNote = pick.note;
-      return customRec;
+      const twistPool = rawPool.filter((p) => this.unlockedTwists.has(p.twist));
+      if (twistPool.length > 0) {
+        const pick = twistPool[Math.floor(Math.random() * twistPool.length)];
+        const customRec = evaluateFusionRecipe(baseTrad.base, pick.twist, pick.method);
+        c.isCustomRequest = true;
+        c.customRequestNote = pick.note;
+        return customRec;
+      }
     }
 
     if (c.prefersFusion && customOrFusion.length > 0 && Math.random() < 0.72) {
@@ -1537,7 +1651,7 @@ export class RestaurantSimulation {
   }
 
   /**
-   * Fires a dish into an open Wok (used by 1-tap Boss Dispatch, Sous-Chef auto-cook, and manual assembly).
+   * Fires a dish into an open Wok — OR instantly flash-plates from the 3D Bamboo Pre-Steamer if pre-steamed!
    */
   public cookAssembledDish(
     ticketId: string | null,
@@ -1550,6 +1664,52 @@ export class RestaurantSimulation {
     const tIdx = this.pendingTickets.findIndex((t) => t.id === (ticketId ?? this.selectedTicketId));
     const ticket = tIdx >= 0 ? this.pendingTickets[tIdx] : this.pendingTickets[0];
     if (!ticket) return { ok: false, reason: '暂无待炒订单' };
+
+    const cookedRecipe = evaluateFusionRecipe(base, twist, method);
+    const matched =
+      ticket.recipe.base === base &&
+      ticket.recipe.twist === twist &&
+      ticket.recipe.method === method;
+
+    // NEW P5 MECHANIC: Bamboo Pre-Steamer Instant Flash-Serve for steamed / dough dim sum dishes!
+    const isSteamerEligible =
+      method === 'steam' || base === 'dumpling' || base === 'bao' || base === 'mantou';
+    if (this.upgrades.bambooSteamer && this.steamerStock > 0 && isSteamerEligible && matched) {
+      const twistKey = getTwistStockKey(twist);
+      if (!twistKey || this.stock[twistKey] > 0) {
+        if (twistKey) this.stock[twistKey] -= 1;
+        this.steamerStock -= 1;
+        this.diorama.setSteamerCount(this.steamerStock);
+        const realIdx = this.pendingTickets.findIndex((t) => t.id === ticket.id);
+        if (realIdx >= 0) this.pendingTickets.splice(realIdx, 1);
+        this.selectedTicketId = this.pendingTickets[0]?.id ?? null;
+
+        this.passDishes.push({
+          id: `pass_${_orderSeq++}`,
+          order: {
+            id: ticket.id,
+            targetType: ticket.targetType,
+            tableIndex: ticket.tableIndex,
+            expectedRecipe: ticket.recipe,
+            cookedRecipe,
+            matched: true,
+            cookedBySous: bySous,
+          },
+          wokHei: true,
+          burnt: false,
+        });
+        this.syncPassMount();
+        this.effects.emitBurst('tea', new THREE.Vector3(0.86, 1.48, -3.65));
+        sfx.wokHeiPerfect();
+        this.addPopup(
+          new THREE.Vector3(0.86, 1.82, -3.65),
+          `竹笼秒出 · ${cookedRecipe.name}!`,
+          'gold',
+          'steam'
+        );
+        return { ok: true, matched: true };
+      }
+    }
 
     const maxWoks = this.upgrades.kitchenUpgraded ? 2 : 1;
     const freeWok = this.woks.slice(0, maxWoks).find((w) => !w.order);
@@ -1588,15 +1748,9 @@ export class RestaurantSimulation {
     if (realIdx >= 0) this.pendingTickets.splice(realIdx, 1);
     this.selectedTicketId = this.pendingTickets[0]?.id ?? null;
 
-    const cookedRecipe = evaluateFusionRecipe(base, twist, method);
-    const matched =
-      ticket.recipe.base === base &&
-      ticket.recipe.twist === twist &&
-      ticket.recipe.method === method;
-
     let speedMul = this.preppedDishesLeft > 0 ? 0.72 : 1.0;
     if (this.preppedDishesLeft > 0) this.preppedDishesLeft -= 1;
-    if (bySous && this.upgrades.autoRestock) speedMul *= 0.75; // 小宝进修提速
+    if (bySous && this.upgrades.autoRestock) speedMul *= 0.75;
 
     freeWok.order = {
       id: ticket.id,
@@ -1655,12 +1809,26 @@ export class RestaurantSimulation {
       sousRole: this.sousRole,
       waiterRole: this.waiterRole,
       dayPhase: this.dayPhase,
+      steamerStock: this.steamerStock,
+      streetCartCash: this.streetCartCash,
     };
   }
 
   /** Returns floor center & radius for glowing 3D hover highlight ring (only if station has an active action!) */
   public getHitHoverInfo(hit: StationHit): { pos: THREE.Vector3; radius: number } | null {
     if (this.dayOver) return null;
+    if (hit.kind === 'chinatown_stall') {
+      return { pos: new THREE.Vector3(-13.25, -0.02, -1.95), radius: 1.35 };
+    }
+    if (hit.kind === 'farm_stall') {
+      return { pos: new THREE.Vector3(-13.25, -0.02, 2.05), radius: 1.35 };
+    }
+    if (hit.kind === 'steamer' && this.upgrades.bambooSteamer && this.steamerStock < 3) {
+      return { pos: new THREE.Vector3(0.86, 0, -3.65), radius: 0.56 };
+    }
+    if (hit.kind === 'street_cart' && this.upgrades.streetCart && this.streetCartCash > 0) {
+      return { pos: new THREE.Vector3(-6.15, -0.02, 4.72), radius: 0.92 };
+    }
     if (hit.kind === 'supply_crate' && this.curbCrateReady) {
       return { pos: new THREE.Vector3(-6.12, -0.02, -0.35), radius: 0.72 };
     }
@@ -1719,6 +1887,18 @@ export class RestaurantSimulation {
   /** Direct 3D Raycast click on any interactive station or character in the diorama! */
   public handleStationHit(hit: StationHit): boolean {
     if (this.dayOver) return false;
+    if (hit.kind === 'chinatown_stall') {
+      return this.handleAction({ kind: 'open_chinatown_stall' });
+    }
+    if (hit.kind === 'farm_stall') {
+      return this.handleAction({ kind: 'open_farm_stall' });
+    }
+    if (hit.kind === 'steamer') {
+      return this.handleAction({ kind: 'pre_steam_batch' });
+    }
+    if (hit.kind === 'street_cart') {
+      return this.handleAction({ kind: 'collect_street_cart' });
+    }
     if (hit.kind === 'supply_crate') {
       return this.handleAction({ kind: 'pickup_supply_crate' });
     }
@@ -1820,6 +2000,47 @@ export class RestaurantSimulation {
     if (action.kind === 'open_tasting_lab') {
       this.onUiTrigger?.('open_lab');
       sfx.ingredientPlop(2);
+      return true;
+    }
+    if (action.kind === 'open_chinatown_stall') {
+      this.onUiTrigger?.('open_chinatown');
+      sfx.orderDing();
+      return true;
+    }
+    if (action.kind === 'open_farm_stall') {
+      this.onUiTrigger?.('open_farm');
+      sfx.orderDing();
+      return true;
+    }
+    if (action.kind === 'pre_steam_batch') {
+      if (!this.upgrades.bambooSteamer || this.steamerStock >= 3) return false;
+      if (this.stock.dough <= 0) {
+        sfx.warnBuzz();
+        this.addPopup(new THREE.Vector3(0.86, 1.85, -3.65), '缺面点饺皮!', 'red', 'fridge');
+        return false;
+      }
+      this.stock.dough -= 1;
+      this.steamerStock = 3;
+      this.diorama.setSteamerCount(3);
+      this.chefTask = 'to_fridge';
+      this.chefTarget.set(0.86, 0, -2.92);
+      this.chefTargetRot = Math.PI;
+      this.chefWorkTimer = 0.65;
+      this.effects.emitBurst('tea', new THREE.Vector3(0.86, 1.48, -3.65));
+      sfx.unlockPop();
+      this.addPopup(new THREE.Vector3(0.86, 1.85, -3.65), '竹笼预蒸完成 · 3份点心秒出!', 'green', 'steam');
+      return true;
+    }
+    if (action.kind === 'collect_street_cart') {
+      if (!this.upgrades.streetCart || this.streetCartCash <= 0) return false;
+      const amt = this.streetCartCash;
+      this.streetCartCash = 0;
+      this.cash += amt;
+      this.dayGross += amt;
+      this.localRep = Math.min(100, this.localRep + 2);
+      this.effects.emitBurst('coins', new THREE.Vector3(-6.15, 1.45, 4.72));
+      sfx.coinCheckout();
+      this.addPopup(new THREE.Vector3(-6.15, 1.95, 4.72), `街角小摊收 +$${amt}`, 'gold', 'coin');
       return true;
     }
 
@@ -2294,6 +2515,10 @@ export class RestaurantSimulation {
 
   private buildEnterPath(tableIndex: number, seatIndex: number): THREE.Vector3[] {
     const seat = this.diorama.tableSlots[tableIndex].seats[seatIndex];
+    // Outdoor Patio Tables (6 & 7) sit directly on the South wrap-around sidewalk!
+    if (tableIndex >= 6) {
+      return [V(-6.15, 2.65), V(-6.15, 4.90), V(seat.pos.x, seat.pos.z)];
+    }
     const pts: THREE.Vector3[] = [V(-6.15, 2.65), V(-4.55, 2.65), V(-2.65, 2.95)];
     if (tableIndex <= 3) {
       pts.push(V(-2.65, seat.pos.z), V(seat.pos.x, seat.pos.z));
@@ -2304,6 +2529,9 @@ export class RestaurantSimulation {
   }
 
   private buildExitPath(tableIndex: number): THREE.Vector3[] {
+    if (tableIndex >= 6) {
+      return [V(-6.15, 4.90), V(-6.20, 2.65), V(-6.20, -3.2)];
+    }
     const pts: THREE.Vector3[] = [];
     if (tableIndex <= 3) {
       pts.push(V(-2.65, 2.95));
@@ -2320,6 +2548,8 @@ export class RestaurantSimulation {
     if (tableIndex === 2) return [V(2.15, -0.82), V(2.15, 1.12), V(-0.25, 1.12), V(-0.45, 0.18)];
     if (tableIndex === 3) return [V(2.15, -0.82), V(2.15, 2.95), V(-0.45, 2.95), V(-0.45, 2.08)];
     if (tableIndex === 5) return [V(2.15, -0.82), V(2.15, 2.15), V(1.85, 2.15)];
+    if (tableIndex === 6) return [V(2.15, -0.82), V(2.15, 2.95), V(-4.55, 2.65), V(-5.95, 2.65), V(-5.95, 4.90), V(-2.85, 4.35)];
+    if (tableIndex === 7) return [V(2.15, -0.82), V(2.15, 2.95), V(-4.55, 2.65), V(-5.95, 2.65), V(-5.95, 4.90), V(-1.15, 4.35)];
     return [V(2.15, -0.82), V(2.15, 0.25), V(1.85, 0.25)];
   }
 
@@ -2340,6 +2570,7 @@ export class RestaurantSimulation {
     if (this.eventPatienceBoost) eveningBuffTags.push('熟客耐心+25%');
     if (this.eventMagazineTarget) eveningBuffTags.push('杂志保A奖$20');
     if (this.preppedDishesLeft > 0) eveningBuffTags.push(`备菜提速×${this.preppedDishesLeft}`);
+    if (this.upgrades.bambooSteamer && this.steamerStock > 0) eveningBuffTags.push(`竹笼现蒸×${this.steamerStock}`);
 
     return {
       mode: this.mode,
@@ -2360,6 +2591,10 @@ export class RestaurantSimulation {
       inspectionActive: this.inspectionState === 'active',
       inspectionSec: Math.ceil(this.inspectionTimer),
       preppedDishesLeft: this.preppedDishesLeft,
+      steamerStock: this.steamerStock,
+      streetCartCash: this.streetCartCash,
+      unlockedBases: Array.from(this.unlockedBases),
+      unlockedTwists: Array.from(this.unlockedTwists),
       sousRole: this.sousRole,
       waiterRole: this.waiterRole,
       streetEvent: this.streetEvent,
@@ -2386,7 +2621,7 @@ export class RestaurantSimulation {
     const maxWoks = this.upgrades.kitchenUpgraded ? 2 : 1;
     const [swStart, swEnd] = this.getSweetSpot();
 
-    // 0. Exterior Curbside Interactive Badges (Wholesale Supply Crates & Express Parcel!)
+    // 0. Exterior Curbside Interactive Badges (Wholesale Supply Crates, Bamboo Steamer, Street Cart & Across-the-Street Stalls!)
     if (this.curbCrateReady) {
       list.push({
         id: 'curb_crate',
@@ -2411,9 +2646,56 @@ export class RestaurantSimulation {
         visible: true,
       });
     }
+    if (this.upgrades.bambooSteamer && this.steamerStock === 0 && this.mode === 'service') {
+      list.push({
+        id: 'station_steamer',
+        worldPos: new THREE.Vector3(0.86, 1.78, -3.65),
+        icon: 'steam',
+        text: '竹笼预蒸',
+        subtext: '3份秒出',
+        mood: 'serve',
+        action: { kind: 'pre_steam_batch' },
+        visible: true,
+      });
+    }
+    if (this.upgrades.streetCart && this.streetCartCash > 0) {
+      list.push({
+        id: 'station_cart',
+        worldPos: new THREE.Vector3(-6.15, 2.05, 4.72),
+        icon: 'coin',
+        text: `摊车收 $${this.streetCartCash}`,
+        subtext: '外带流水',
+        mood: 'gold',
+        action: { kind: 'collect_street_cart' },
+        visible: true,
+      });
+    }
 
-    // Phase 1 Daytime Prep Bubbles: Street Event Visitor + Live R&D Tasting Seat!
+    // Phase 1 Daytime Prep Bubbles: Across-the-Street 3D Market Stalls + Street Visitor + Live R&D Tasting Seat!
     if (this.dayPhase === 'day_prep') {
+      const lockedBases = FUSION_BASES.filter((b) => !this.unlockedBases.has(b.id)).length;
+      const lockedTwists = FUSION_TWISTS.filter((t) => !this.unlockedTwists.has(t.id)).length;
+      list.push({
+        id: 'stall_chinatown',
+        worldPos: new THREE.Vector3(-13.25, 2.48, -1.95),
+        icon: 'lantern',
+        text: '唐人街早市',
+        subtext: lockedBases > 0 ? `${lockedBases}种新菜待解锁` : '干货半价',
+        mood: 'action',
+        action: { kind: 'open_chinatown_stall' },
+        visible: true,
+      });
+      list.push({
+        id: 'stall_farm',
+        worldPos: new THREE.Vector3(-13.25, 2.48, 2.05),
+        icon: 'cheese',
+        text: '本地农夫市集',
+        subtext: lockedTwists > 0 ? `${lockedTwists}种融合料` : '鲜货半价',
+        mood: 'serve',
+        action: { kind: 'open_farm_stall' },
+        visible: true,
+      });
+
       const visitor = this.customers.find((c) => c.state === 'street_visitor');
       if (visitor && !this.streetEventResolved) {
         list.push({
@@ -2704,6 +2986,9 @@ export class RestaurantSimulation {
       }
     }
 
+    // Animate Passing 3D NYC Yellow Taxi & Strolling Neighborhood Pedestrians (active in Day Prep & Evening!)
+    this.updateStreetLife(dt);
+
     // Phase 1: Daytime Free-Prep — animate cozy sunlit 3D scene with ZERO countdown stress!
     if (this.dayPhase === 'day_prep') {
       this.updateWoksAndChef(dt);
@@ -2722,8 +3007,28 @@ export class RestaurantSimulation {
     if (this.mode === 'service' && !this.dayOver) {
       this.dayTime += dt;
       if (this.dayTime >= this.dayDuration) {
+        if (this.streetCartCash > 0) {
+          this.cash += this.streetCartCash;
+          this.dayGross += this.streetCartCash;
+          this.streetCartCash = 0;
+        }
         this.finishDay();
         return;
+      }
+
+      // 0. Street-Corner Dumpling Cart Passive Passerby Sales!
+      if (this.upgrades.streetCart) {
+        this.streetCartTimer -= dt;
+        if (this.streetCartTimer <= 0) {
+          this.streetCartTimer = 8.5;
+          const sale = 11 + Math.floor(Math.random() * 4);
+          this.streetCartCash = Math.min(60, this.streetCartCash + sale);
+          this.effects.emitBurst('sizzle', new THREE.Vector3(-6.15, 1.15, 4.72));
+          this.addPopup(new THREE.Vector3(-6.15, 1.78, 4.72), `街角外带 +$${sale}`, 'gold', 'dumpling');
+          if (this.waiterRole === 'hospitality' && this.streetCartCash >= 22) {
+            this.handleAction({ kind: 'collect_street_cart' });
+          }
+        }
       }
 
       // 1. Live Kitchen Cleanliness & Mid-Shift NYC Health Inspection!
@@ -2775,6 +3080,36 @@ export class RestaurantSimulation {
     this.updateCourier(dt);
     this.updateCustomers(dt);
     this.updateDoor(dt);
+  }
+
+  private updateStreetLife(dt: number) {
+    // NYC Yellow Taxi smoothly cruising along the far lane (X = -10.35)
+    this.taxiZ += dt * 2.15;
+    if (this.taxiZ > 8.2) this.taxiZ = -8.6;
+    this.diorama.setTaxiZ(this.taxiZ);
+
+    // Ambient 3D neighborhood pedestrians strolling the across-the-street market & corner sidewalk
+    for (const s of this.strollers) {
+      s.phase += dt;
+      const pos = s.rig.root.position;
+      if (s.pauseTimer > 0) {
+        s.pauseTimer -= dt;
+        applySkinnedPose(s.rig, 'wait', s.phase, dt);
+        continue;
+      }
+      pos.z += s.dir * s.speed * dt;
+      if (pos.z >= s.zMax) {
+        pos.z = s.zMax;
+        s.dir = -1;
+        s.pauseTimer = 1.6;
+      } else if (pos.z <= s.zMin) {
+        pos.z = s.zMin;
+        s.dir = 1;
+        s.pauseTimer = 1.4;
+      }
+      s.rig.root.rotation.y = s.dir > 0 ? 0 : Math.PI;
+      applySkinnedPose(s.rig, 'walk', s.phase, dt);
+    }
   }
 
   private updateAutomations(dt: number) {
@@ -3293,6 +3628,11 @@ export class RestaurantSimulation {
     for (let i = 0; i < maxTables; i++) {
       if (!occupied.has(i)) candidates.push(i);
     }
+    if (this.upgrades.patioSeating) {
+      for (const pIdx of [6, 7]) {
+        if (!occupied.has(pIdx)) candidates.push(pIdx);
+      }
+    }
     if (candidates.length === 0) return -1;
     return candidates[Math.floor(Math.random() * candidates.length)];
   }
@@ -3301,7 +3641,10 @@ export class RestaurantSimulation {
     for (const c of this.customers) {
       c.phase += dt;
       const pos = c.rig.root.position;
-      pos.y = pos.x < -5.2 ? -0.04 : 0;
+      const isSeatedOnPatio =
+        c.tableIndex >= 6 &&
+        (c.state === 'ready_order' || c.state === 'waiting_food' || c.state === 'eating');
+      pos.y = isSeatedOnPatio ? 0.07 : pos.x < -5.2 || pos.z > 3.65 ? -0.04 : 0;
 
       if (c.state === 'day_taster') {
         const seat = this.diorama.tableSlots[0].seats[0];
@@ -3359,7 +3702,7 @@ export class RestaurantSimulation {
         applySkinnedPose(c.rig, 'walk', c.phase, dt);
         if (moveAlongPath(pos, c.rotY, c.waypoints, c.wpIdx, 1.55, dt)) {
           const seat = this.diorama.tableSlots[c.tableIndex].seats[c.seatIndex];
-          pos.set(seat.pos.x, 0, seat.pos.z);
+          pos.set(seat.pos.x, c.tableIndex >= 6 ? 0.07 : 0, seat.pos.z);
           c.rotY.value = seat.chairRotY;
           c.rig.root.rotation.y = seat.chairRotY;
           c.state = 'ready_order';
@@ -3437,6 +3780,7 @@ export class RestaurantSimulation {
           } else {
             if (c.servedWokHei) tip += Math.round(base * 0.35);
             if (this.upgrades.bistroChairs) tip += Math.round(base * 0.15);
+            if (c.tableIndex >= 6) tip += Math.round(base * 0.20);
             if (this.healthGrade === 'A') tip += Math.round(base * 0.15);
             else if (this.healthGrade === 'C') tip = Math.max(0, Math.round(tip * 0.7));
             if (reg && reg.stars > 0) tip += Math.round(base * 0.15 * reg.stars);
