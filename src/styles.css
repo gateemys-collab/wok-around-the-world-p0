@@ -643,6 +643,42 @@ body.clean-mode #spatial-layer {
   white-space: nowrap;
 }
 
+.flavor-meters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.meter-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: var(--bg-chip);
+  font-size: 10.5px;
+  color: var(--ink-secondary);
+}
+
+.meter-pill b {
+  letter-spacing: 0.06em;
+  color: var(--accent-red);
+  font-size: 11px;
+}
+
+.spatial-bubble.mood-shock {
+  border-color: var(--accent-gold);
+}
+
+.spatial-bubble.mood-spicy {
+  border-color: var(--accent-red);
+}
+
+.spatial-bubble.mood-yum {
+  border-color: var(--accent-jade);
+}
+
 .dish-desc {
   margin-top: 5px;
   font-size: 11.5px;

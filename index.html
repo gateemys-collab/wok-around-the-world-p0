@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%239f3528'/%3E%3Ctext x='32' y='44' font-size='36' text-anchor='middle' fill='%23fcf6ea' font-family='serif'%3E%E7%A6%8F%3C/text%3E%3C/svg%3E" />
     <title>福临门 · Fortune Wok — 《中餐馆开到海外了》P0 场景试制</title>
   </head>
   <body data-theme="day">
@@ -124,9 +125,19 @@
               </div>
               <div class="dish-price-tag" id="dish-style-tag">家常中餐盘</div>
             </div>
+            <div class="flavor-meters">
+              <div class="meter-pill">
+                <span>🤯 文化冲击</span>
+                <b id="dish-shock-dots">●○○○○</b>
+              </div>
+              <div class="meter-pill">
+                <span>😋 真香上头</span>
+                <b id="dish-yum-dots">●●●●●</b>
+              </div>
+            </div>
             <p class="dish-desc" id="dish-desc"></p>
 
-            <div class="section-label">6 道 P0 验收代表菜</div>
+            <div class="section-label">8 道试制菜（传统经典 × 整活融合）</div>
             <div class="dish-grid" id="dish-preset-grid"></div>
 
             <div class="section-label">组件复用实时拼装测试</div>
@@ -149,15 +160,15 @@
                 </div>
               </div>
               <div class="mod-row">
-                <span>餐厅联动</span>
-                <button class="action-btn" id="btn-serve-dish">端上大厅餐桌试摆</button>
+                <span>整活互动</span>
+                <button class="action-btn" id="btn-serve-dish">🍽️ 端给顾客试吃（看现场表情反应！）</button>
               </div>
             </div>
           </section>
 
           <!-- TAB 2: Scene Extensibility & Slot Swapping -->
           <section class="tab-pane" id="pane-customize">
-            <p class="pane-intro">实时验证槽位替换、家具升级、材质更换与用餐区扩建能力。</p>
+            <p class="pane-intro">实时验证槽位替换、家具升级、材质更换、用餐区扩建与整活彩蛋。</p>
 
             <div class="custom-block">
               <div class="section-label">用餐区桌椅样式</div>
@@ -202,7 +213,7 @@
             </div>
 
             <div class="custom-block">
-              <div class="section-label">室内墙面风格与外卖区</div>
+              <div class="section-label">室内墙面风格与整活彩蛋</div>
               <div class="seg-group" id="opt-wall">
                 <button data-val="cream" class="seg-btn active">米白灰泥</button>
                 <button data-val="celadon" class="seg-btn">青瓷暖绿</button>
@@ -219,6 +230,13 @@
                 <span>中式窗畔装饰灯笼</span>
                 <label class="switch">
                   <input type="checkbox" id="chk-decor" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="toggle-row">
+                <span>门口黑板「离谱神翻译」菜单</span>
+                <label class="switch">
+                  <input type="checkbox" id="chk-funny-menu" />
                   <span class="slider"></span>
                 </label>
               </div>
