@@ -446,6 +446,7 @@ body.clean-mode .hud-top-right,
 body.clean-mode .hud-bottom-left,
 body.clean-mode .hud-dock,
 body.clean-mode .controls-hint,
+body.clean-mode .kitchen-bar,
 body.clean-mode .side-drawer,
 body.clean-mode #spatial-layer {
   opacity: 0;
@@ -1340,21 +1341,465 @@ body[data-theme='night'] .cash-chip {
   gap: 6px;
 }
 
-/* Mobile & Compact Landscape Adjustments */
+/* =========================================================
+   Deep Gameplay: Market Chip, Inline Tea Button, Tactile Kitchen Assembly Bar & Prep Modal
+   ========================================================= */
+.hud-top-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.market-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-glass);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-chip);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.market-chip:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent-gold);
+}
+
+#hud-plates-wrap.plates-low {
+  color: var(--accent-red);
+  font-weight: 700;
+}
+
+/* Inline Hot Tea Rescue Button inside Spatial Customer Badge */
+.sb-tea-btn {
+  margin-left: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid #3c6e58;
+  background: #e6f6ec;
+  color: #1f5438;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.1s ease, background 0.12s ease;
+}
+
+.sb-tea-btn:hover {
+  background: #3c6e58;
+  color: #fcf7ee;
+  transform: scale(1.05);
+}
+
+/* Compact Bottom-Center Tactile Kitchen Assembly Bar */
+.kitchen-bar {
+  position: fixed;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 9px 7px;
+  border-radius: 15px;
+  background: var(--bg-glass-strong);
+  border: 1.5px solid var(--border-strong);
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+  max-width: calc(100vw - 24px);
+}
+
+body.showcase-mode .kitchen-bar {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 16px);
+}
+
+.kb-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 22px;
+}
+
+.kb-tickets {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.kb-tickets::-webkit-scrollbar {
+  display: none;
+}
+
+.kb-ticket {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-chip);
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.12s ease;
+}
+
+.kb-ticket.active {
+  background: var(--accent-red);
+  color: #fcf7ee;
+  border-color: transparent;
+  box-shadow: 0 2px 8px rgba(159, 53, 40, 0.28);
+}
+
+.kb-ticket-empty {
+  font-size: 11px;
+  color: var(--ink-muted);
+  padding: 1px 4px;
+}
+
+.kb-preview {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--bg-chip);
+  color: var(--ink-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.kb-preview.match {
+  background: rgba(60, 128, 86, 0.18);
+  color: #246842;
+}
+
+body[data-theme='night'] .kb-preview.match {
+  color: #8ee2ad;
+}
+
+.kb-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.kb-group {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.kb-div {
+  width: 1px;
+  height: 24px;
+  background: var(--border-strong);
+  margin: 0 1px;
+  flex-shrink: 0;
+}
+
+.kb-btn {
+  position: relative;
+  width: 33px;
+  height: 33px;
+  border-radius: 9px;
+  border: 1.5px solid var(--border-soft);
+  background: var(--bg-chip);
+  color: var(--ink-primary);
+  font-size: 16px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease;
+  flex-shrink: 0;
+}
+
+.kb-btn:hover {
+  background: var(--bg-chip-hover);
+  transform: translateY(-1px);
+}
+
+.kb-btn:active {
+  transform: scale(0.93);
+}
+
+.kb-btn.active {
+  border-color: var(--accent-red);
+  background: var(--accent-red-soft);
+  box-shadow: 0 0 0 2px rgba(159, 53, 40, 0.2);
+}
+
+.kb-btn.stock-empty {
+  opacity: 0.45;
+  border-color: #c93828;
+}
+
+.kb-btn .stock-tag {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 99px;
+  background: #2d231c;
+  color: #fcf7ee;
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+
+.kb-btn.stock-empty .stock-tag {
+  background: #c93828;
+}
+
+.kb-fire-btn {
+  margin-left: 3px;
+  height: 33px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: none;
+  background: linear-gradient(180deg, #c64532, #9b2d1f);
+  color: #fff9ef;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(159, 53, 40, 0.34);
+  transition: transform 0.1s ease, filter 0.12s ease;
+  flex-shrink: 0;
+}
+
+.kb-fire-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.kb-fire-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.kb-fire-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* Pre-Shift Market & Stocking Modal */
+.prep-card {
+  width: min(410px, calc(100vw - 28px));
+  max-height: calc(100vh - 36px);
+  overflow-y: auto;
+  gap: 10px;
+}
+
+.prep-market-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(216, 155, 56, 0.16);
+  border: 1px solid rgba(184, 126, 40, 0.35);
+  font-size: 12.5px;
+}
+
+.prep-mkt-icon {
+  font-size: 18px;
+}
+
+.prep-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.prep-stock-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.prep-stock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: var(--bg-chip);
+  font-size: 12px;
+}
+
+.prep-stock-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.prep-sale-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(60, 128, 86, 0.2);
+  color: var(--accent-jade);
+}
+
+.prep-qty-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.prep-qty-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-glass-strong);
+  color: var(--ink-primary);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.prep-qty-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.prep-qty-val {
+  min-width: 22px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.prep-menu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.prep-menu-chip {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-chip);
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.prep-menu-chip.active {
+  background: var(--accent-red-soft);
+  border-color: var(--accent-red);
+  color: var(--accent-red);
+}
+
+.prep-launch-btn {
+  padding: 10px;
+  font-size: 13px;
+}
+
+/* Narrow Desktop / Tablet / Mobile Landscape Zero-Overlap Adjustments */
+@media (max-width: 1260px) {
+  .kitchen-bar {
+    bottom: max(56px, calc(env(safe-area-inset-bottom) + 46px));
+    padding: 4px 7px 5px;
+    gap: 3px;
+  }
+  .kb-btn {
+    width: 28px;
+    height: 28px;
+    font-size: 14px;
+    border-radius: 7px;
+  }
+  .kb-fire-btn {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+}
+
 @media (max-width: 860px) {
   .controls-hint {
     display: none;
   }
   .store-en,
+  .perf-sep,
   #hud-perf-mini {
     display: none;
   }
+  .market-chip {
+    font-size: 10px;
+    padding: 3px 8px;
+  }
   .pill-btn {
-    padding: 5px 8px;
+    padding: 5px 7px;
     font-size: 11px;
   }
   .dock-btn {
-    padding: 7px 10px;
-    font-size: 11.5px;
+    padding: 6px 9px;
+    font-size: 11px;
+  }
+  .hud-bottom-left,
+  .hud-dock {
+    bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .kitchen-bar {
+    bottom: max(48px, calc(env(safe-area-inset-bottom) + 40px));
+  }
+  .kb-btn {
+    width: 25px;
+    height: 25px;
+    font-size: 13px;
+  }
+  .kb-btn .stock-tag {
+    min-width: 12px;
+    height: 12px;
+    font-size: 8px;
+  }
+  .kb-fire-btn {
+    height: 25px;
+    padding: 0 8px;
+    font-size: 10.5px;
+  }
+  .kb-controls-row {
+    gap: 3px;
+  }
+  .kb-group {
+    gap: 2px;
   }
 }

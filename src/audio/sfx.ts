@@ -94,6 +94,52 @@ class SoundFX {
     this.tone(659.25, 0.10, 'triangle', 0.08, 0.06);
     this.tone(1046.5, 0.22, 'sine', 0.09, 0.12);
   }
+
+  /** Snappy tactile plop when adding an ingredient to the wok assembly */
+  ingredientPlop(pitchIdx = 0) {
+    const base = 420 + pitchIdx * 55;
+    this.tone(base, 0.07, 'triangle', 0.075, 0);
+    this.tone(base * 1.25, 0.06, 'sine', 0.05, 0.03);
+  }
+
+  /** Crisp water splash when washing dirty plates at the sink */
+  washSplash() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const len = Math.floor(ctx.sampleRate * 0.16);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.value = 1400;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.055, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    src.connect(f);
+    f.connect(g);
+    g.connect(ctx.destination);
+    src.start(now);
+    this.tone(1180, 0.12, 'sine', 0.05, 0.06);
+  }
+
+  /** Gentle rising chime for pouring soothing hot oolong tea */
+  teaPour() {
+    this.tone(440, 0.10, 'sine', 0.06, 0);
+    this.tone(554.37, 0.12, 'sine', 0.06, 0.07);
+    this.tone(659.25, 0.18, 'sine', 0.06, 0.14);
+  }
+
+  /** Thud + crisp chime when restocking from the stainless fridge */
+  fridgeRestock() {
+    this.tone(240, 0.08, 'triangle', 0.07, 0);
+    this.tone(740, 0.14, 'triangle', 0.06, 0.05);
+  }
 }
 
 export const sfx = new SoundFX();
