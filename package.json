@@ -1,0 +1,20 @@
+{
+  "name": "wok-around-the-world-p0",
+  "version": "0.1.0",
+  "private": true,
+  "description": "《中餐馆开到海外了》(Wok Around the World) P0 场景美术试制原型",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173"
+  },
+  "dependencies": {
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.172.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.3"
+  }
+}

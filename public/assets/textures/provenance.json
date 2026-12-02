@@ -1,0 +1,218 @@
+[
+  {
+    "role": "nyc_brick",
+    "id": "red_brick_03",
+    "name": "Red Brick 03",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "license": "CC0 1.0 Universal (Public Domain)",
+    "url": "https://polyhaven.com/a/red_brick_03",
+    "maps": {
+      "diff": {
+        "file": "nyc_brick_diff.jpg",
+        "bytes": 72309,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_diff_1k.jpg"
+      },
+      "nor": {
+        "file": "nyc_brick_nor.jpg",
+        "bytes": 69790,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_nor_gl_1k.jpg"
+      },
+      "rough": {
+        "file": "nyc_brick_rough.jpg",
+        "bytes": 36213,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_rough_1k.jpg"
+      }
+    }
+  },
+  {
+    "role": "wood_floor",
+    "id": "wood_floor_deck",
+    "name": "Wood Floor Deck",
+    "authors": [
+      "Dimitrios Savva"
+    ],
+    "license": "CC0 1.0 Universal (Public Domain)",
+    "url": "https://polyhaven.com/a/wood_floor_deck",
+    "maps": {
+      "diff": {
+        "file": "wood_floor_diff.jpg",
+        "bytes": 60619,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_floor_deck/wood_floor_deck_diff_1k.jpg"
+      },
+      "nor": {
+        "file": "wood_floor_nor.jpg",
+        "bytes": 35598,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_floor_deck/wood_floor_deck_nor_gl_1k.jpg"
+      },
+      "rough": {
+        "file": "wood_floor_rough.jpg",
+        "bytes": 46591,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_floor_deck/wood_floor_deck_rough_1k.jpg"
+      }
+    }
+  },
+  {
+    "role": "wood_furniture",
+    "id": "oak_veneer_01",
+    "name": "Oak Veneer 01",
+    "authors": [
+      "Jenelle van Heerden"
+    ],
+    "license": "CC0 1.0 Universal (Public Domain)",
+    "url": "https://polyhaven.com/a/oak_veneer_01",
+    "maps": {
+      "diff": {
+        "file": "wood_furniture_diff.jpg",
+        "bytes": 40770,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_diff_1k.jpg"
+      },
+      "nor": {
+        "file": "wood_furniture_nor.jpg",
+        "bytes": 10528,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_nor_gl_1k.jpg"
+      },
+      "rough": {
+        "file": "wood_furniture_rough.jpg",
+        "bytes": 71402,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_rough_1k.jpg"
+      }
+    }
+  },
+  {
+    "role": "kitchen_tile",
+    "id": "floor_tiles_04",
+    "name": "Floor Tiles 04",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "license": "CC0 1.0 Universal (Public Domain)",
+    "url": "https://polyhaven.com/a/floor_tiles_04",
+    "maps": {
+      "diff": {
+        "file": "kitchen_tile_diff.jpg",
+        "bytes": 25937,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/floor_tiles_04/floor_tiles_04_diff_1k.jpg"
+      },
+      "nor": {
+        "file": "kitchen_tile_nor.jpg",
+        "bytes": 10195,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/floor_tiles_04/floor_tiles_04_nor_gl_1k.jpg"
+      },
+      "rough": {
+        "file": "kitchen_tile_rough.jpg",
+        "bytes": 11748,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/floor_tiles_04/floor_tiles_04_rough_1k.jpg"
+      }
+    }
+  },
+  {
+    "role": "dining_terrazzo",
+    "id": "brown_floor_tiles",
+    "name": "Brown Floor Tilles",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "license": "CC0 1.0 Universal (Public Domain)",
+    "url": "https://polyhaven.com/a/brown_floor_tiles",
+    "maps": {
+      "diff": {
+        "file": "dining_terrazzo_diff.jpg",
+        "bytes": 47809,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_floor_tiles/brown_floor_tiles_diff_1k.jpg"
+      },
+      "nor": {
+        "file": "dining_terrazzo_nor.jpg",
+        "bytes": 21256,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_floor_tiles/brown_floor_tiles_nor_gl_1k.jpg"
+      },
+      "rough": {
+        "file": "dining_terrazzo_rough.jpg",
+        "bytes": 41362,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_floor_tiles/brown_floor_tiles_rough_1k.jpg"
+      }
+    }
+  },
+  {
+    "role": "sidewalk",
+    "id": "concrete_pavement",
+    "name": "Concrete Pavement",
+    "authors": [
+      "Charlotte Baglioni"
+    ],
+    "license": "CC0 1.0 Universal (Public Domain)",
+    "url": "https://polyhaven.com/a/concrete_pavement",
+    "maps": {
+      "diff": {
+        "file": "sidewalk_diff.jpg",
+        "bytes": 56397,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_diff_1k.jpg"
+      },
+      "nor": {
+        "file": "sidewalk_nor.jpg",
+        "bytes": 60870,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_nor_gl_1k.jpg"
+      },
+      "rough": {
+        "file": "sidewalk_rough.jpg",
+        "bytes": 15200,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_rough_1k.jpg"
+      }
+    }
+  },
+  {
+    "role": "plaster_wall",
+    "id": "painted_plaster_wall",
+    "name": "Painted Plaster Wall",
+    "authors": [
+      "Amal Kumar"
+    ],
+    "license": "CC0 1.0 Universal (Public Domain)",
+    "url": "https://polyhaven.com/a/painted_plaster_wall",
+    "maps": {
+      "diff": {
+        "file": "plaster_wall_diff.jpg",
+        "bytes": 27723,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg"
+      },
+      "nor": {
+        "file": "plaster_wall_nor.jpg",
+        "bytes": 32673,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg"
+      },
+      "rough": {
+        "file": "plaster_wall_rough.jpg",
+        "bytes": 6015,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_rough_1k.jpg"
+      }
+    }
+  },
+  {
+    "role": "stainless",
+    "id": "metal_plate",
+    "name": "Metal Plate",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "license": "CC0 1.0 Universal (Public Domain)",
+    "url": "https://polyhaven.com/a/metal_plate",
+    "maps": {
+      "diff": {
+        "file": "stainless_diff.jpg",
+        "bytes": 48965,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_diff_1k.jpg"
+      },
+      "nor": {
+        "file": "stainless_nor.jpg",
+        "bytes": 57907,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_nor_gl_1k.jpg"
+      },
+      "rough": {
+        "file": "stainless_rough.jpg",
+        "bytes": 77316,
+        "source_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_rough_1k.jpg"
+      }
+    }
+  }
+]
